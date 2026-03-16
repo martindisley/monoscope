@@ -32,6 +32,8 @@ class URLRouter {
             return
         }
         
+        recordTestOpenIfNeeded(url)
+
         // Create new window
         let windowController = MiniWindowController(url: url)
         
@@ -52,6 +54,45 @@ class URLRouter {
             print("🪟 Window frame: \(window.frame)")
             print("🪟 Window visible: \(window.isVisible)")
             print("🪟 Window on screen: \(window.isOnActiveSpace)")
+        }
+    }
+
+    private func recordTestOpenIfNeeded(_ url: URL) {
+        guard ProcessInfo.processInfo.arguments.contains(Constants.Testing.uiTestingArgument) else {
+            return
+        }
+
+        if let suiteName = ProcessInfo.processInfo.environment[Constants.Testing.testSuiteKey],
+           let defaults = UserDefaults(suiteName: suiteName) {
+            let currentCount = defaults.integer(forKey: Constants.Testing.openedWindowCountKey)
+            defaults.set(currentCount + 1, forKey: Constants.Testing.openedWindowCountKey)
+            defaults.set(url.absoluteString, forKey: Constants.Testing.lastOpenedURLKey)
+            defaults.synchronize()
+        }
+
+        let defaults = UserDefaults.standard
+        let currentCount = defaults.integer(forKey: Constants.Testing.openedWindowCountKey)
+        defaults.set(currentCount + 1, forKey: Constants.Testing.openedWindowCountKey)
+        defaults.set(url.absoluteString, forKey: Constants.Testing.lastOpenedURLKey)
+        defaults.synchronize()
+
+        if let resultsPath = ProcessInfo.processInfo.environment[Constants.Testing.testResultsPathKey] {
+            let resultsURL = URL(fileURLWithPath: resultsPath)
+            var count = 0
+            if let data = try? Data(contentsOf: resultsURL),
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let existingCount = object["count"] as? Int {
+                count = existingCount
+            }
+
+            let payload: [String: Any] = [
+                "count": count + 1,
+                "lastURL": url.absoluteString
+            ]
+
+            if let data = try? JSONSerialization.data(withJSONObject: payload, options: []) {
+                try? data.write(to: resultsURL, options: .atomic)
+            }
         }
     }
     

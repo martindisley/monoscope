@@ -16,6 +16,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingURLs: [URL] = []
     private var isReady = false
     private var welcomeWindow: NSWindow?
+
+    private var isUITesting: Bool {
+        ProcessInfo.processInfo.arguments.contains(Constants.Testing.uiTestingArgument)
+    }
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         print("🚀 Monoscope launching...")
@@ -34,9 +38,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Setup notification observers
         setupNotificationObservers()
+
+        if isUITesting {
+            SettingsStore.shared.markWelcomeSeen()
+        }
         
         // Check if first launch
-        if !SettingsStore.shared.hasSeenWelcome() {
+        if !isUITesting && !SettingsStore.shared.hasSeenWelcome() {
             showWelcomeScreen()
         }
         
@@ -48,6 +56,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("📦 Processing \(pendingURLs.count) pending URLs")
             urlRouter.openURLs(pendingURLs)
             pendingURLs.removeAll()
+        }
+
+        if isUITesting, let testURL = testingURLFromEnvironment() {
+            openWindowForTesting(url: testURL)
         }
         
         print("✅ Monoscope ready")
@@ -156,5 +168,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         for windowController in openWindows {
             windowController.updateActivationBehavior()
         }
+    }
+
+    private func testingURLFromEnvironment() -> URL? {
+        guard let urlString = ProcessInfo.processInfo.environment[Constants.Testing.testURLKey],
+              let url = URL(string: urlString) else {
+            return nil
+        }
+        return url
+    }
+
+    private func openWindowForTesting(url: URL) {
+        let windowController = MiniWindowController(url: url)
+        registerWindow(windowController)
+        windowController.showWindow(nil)
+        windowController.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 }

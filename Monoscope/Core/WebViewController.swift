@@ -19,6 +19,8 @@ class WebViewController: NSViewController {
     private var addressField: AddressBarTextField?
     private var addressBarMonitor: Any?
     private var isAddressBarVisible = false
+    private var lastContextMenuLinkURL: URL?
+    private var suppressNavigationURL: URL?
     
     var onRequestClose: (() -> Void)?
     
@@ -89,6 +91,7 @@ class WebViewController: NSViewController {
         // Configure WebKit
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // Persistent cookies/storage
+        configureUserScripts(in: config)
         
         // Apply ad blocker if enabled
         if SettingsStore.shared.settings.enableAdBlocker {
@@ -119,6 +122,7 @@ class WebViewController: NSViewController {
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         webView.autoresizingMask = [.width, .height]
+        webView.setAccessibilityIdentifier("monoscope-webview")
         
         view.addSubview(webView)
         
@@ -134,6 +138,64 @@ class WebViewController: NSViewController {
         if let url = initialURL {
             webView.load(URLRequest(url: url))
         }
+    }
+
+    private func configureUserScripts(in config: WKWebViewConfiguration) {
+        let contentController = WKUserContentController()
+        contentController.add(self, name: "monoscopeContext")
+
+        let scriptSource = """
+        (function() {
+            if (window.__monoscopeContextListenerInstalled) { return; }
+            window.__monoscopeContextListenerInstalled = true;
+
+            function findLinkHref(event) {
+                if (event && typeof event.composedPath === 'function') {
+                    const path = event.composedPath();
+                    for (const node of path) {
+                        if (node && node.tagName === 'A' && node.href) {
+                            return node.href;
+                        }
+                        if (node && typeof node.href === 'string') {
+                            return node.href;
+                        }
+                    }
+                }
+
+                const target = event ? event.target : null;
+                const link = target && target.closest ? target.closest('a') : null;
+                return link && link.href ? link.href : null;
+            }
+
+            function reportLink(event) {
+                const href = findLinkHref(event);
+                if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.monoscopeContext) {
+                    window.webkit.messageHandlers.monoscopeContext.postMessage(href);
+                }
+            }
+
+            document.addEventListener('contextmenu', reportLink, true);
+            document.addEventListener('mousedown', function(event) {
+                if (event && event.button === 2) {
+                    reportLink(event);
+                }
+            }, true);
+            document.addEventListener('auxclick', function(event) {
+                if (event && event.button === 2) {
+                    reportLink(event);
+                }
+            }, true);
+        })();
+        """
+
+        let userScript = WKUserScript(
+            source: scriptSource,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+
+        contentController.addUserScript(userScript)
+        config.userContentController = contentController
     }
     
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
@@ -256,19 +318,21 @@ class WebViewController: NSViewController {
         guard let menu = notification.object as? NSMenu else { return }
         guard view.window?.isKeyWindow == true else { return }
 
-        guard let event = NSApp.currentEvent else { return }
-        switch event.type {
-        case .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
-            break
-        default:
-            return
+        lastContextMenuLinkURL = nil
+        if let event = NSApp.currentEvent {
+            switch event.type {
+            case .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+                break
+            default:
+                return
+            }
+
+            guard event.window == view.window else { return }
+            let location = view.convert(event.locationInWindow, from: nil)
+            guard webView.frame.contains(location) else { return }
         }
 
-        guard event.window == view.window else { return }
-        let location = view.convert(event.locationInWindow, from: nil)
-        guard webView.frame.contains(location) else { return }
-
-        for item in menu.items where item.action == #selector(clearWebsiteDataForCurrentSite) {
+        for item in menu.items where item.action == #selector(clearWebsiteDataForCurrentSite) || item.action == #selector(openLinkInNewWindowFromMenu(_:)) {
             menu.removeItem(item)
         }
 
@@ -280,8 +344,83 @@ class WebViewController: NSViewController {
         clearItem.target = self
         clearItem.isEnabled = !(webView?.url?.host?.isEmpty ?? true)
 
+        let openItem = addOpenLinkMenuItem(to: menu, url: nil, before: clearItem)
+        openItem.isHidden = true
+        openItem.isEnabled = false
+
         menu.addItem(NSMenuItem.separator())
         menu.addItem(clearItem)
+
+        if let event = NSApp.currentEvent {
+            resolveContextMenuLinkURL(at: event.locationInWindow) { [weak self, weak menu, weak openItem] url in
+                guard let menu, let openItem else { return }
+                if let url {
+                    self?.lastContextMenuLinkURL = url
+                    openItem.representedObject = url
+                    openItem.isHidden = false
+                    openItem.isEnabled = true
+                } else {
+                    menu.removeItem(openItem)
+                }
+            }
+        }
+    }
+
+    private func addOpenLinkMenuItem(to menu: NSMenu, url: URL?, before referenceItem: NSMenuItem) -> NSMenuItem {
+        let openItem = NSMenuItem(
+            title: "Open in new Monoscope window",
+            action: #selector(openLinkInNewWindowFromMenu(_:)),
+            keyEquivalent: ""
+        )
+        openItem.target = self
+        openItem.representedObject = url
+
+        let index = menu.index(of: referenceItem)
+        if index >= 0 {
+            menu.insertItem(NSMenuItem.separator(), at: index)
+            menu.insertItem(openItem, at: index + 1)
+        } else {
+            menu.addItem(NSMenuItem.separator())
+            menu.addItem(openItem)
+        }
+
+        return openItem
+    }
+
+    private func resolveContextMenuLinkURL(at locationInWindow: NSPoint, completion: @escaping (URL?) -> Void) {
+        guard let webView else {
+            completion(nil)
+            return
+        }
+
+        let pointInWebView = webView.convert(locationInWindow, from: nil)
+        guard webView.bounds.contains(pointInWebView) else {
+            completion(nil)
+            return
+        }
+
+        let scale = webView.window?.backingScaleFactor ?? 1
+        let xValue = pointInWebView.x / scale
+        let yValue = (webView.bounds.height - pointInWebView.y) / scale
+        let xString = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), xValue)
+        let yString = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), yValue)
+        let js = """
+        (function() {
+            const x = \(xString);
+            const y = \(yString);
+            const el = document.elementFromPoint(x, y);
+            const link = el && el.closest ? el.closest('a') : null;
+            return link && link.href ? link.href : null;
+        })();
+        """
+
+        webView.evaluateJavaScript(js) { result, _ in
+            if let href = result as? String, let url = URL(string: href) {
+                completion(url)
+            } else {
+                completion(nil)
+            }
+        }
     }
     
     private func recreateWebView() {
@@ -320,6 +459,18 @@ class WebViewController: NSViewController {
         pasteboard.setString(currentURL.absoluteString, forType: .string)
         
         print("📋 Copied URL to clipboard: \(currentURL.absoluteString)")
+    }
+
+    @objc private func openLinkInNewWindowFromMenu(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else {
+            NSSound.beep()
+            return
+        }
+
+        suppressNavigationURL = url
+        if let appDelegate = NSApp.delegate as? AppDelegate {
+            appDelegate.openURLInMonoscope(url)
+        }
     }
 
     @objc private func addressBarSubmit() {
@@ -609,6 +760,20 @@ extension WebViewController: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+
+        if navigationAction.targetFrame == nil,
+           let appDelegate = NSApp.delegate as? AppDelegate {
+            appDelegate.openURLInMonoscope(url)
+            decisionHandler(.cancel)
+            return
+        }
+
+        if let suppressedURL = suppressNavigationURL,
+           suppressedURL.absoluteString == url.absoluteString {
+            suppressNavigationURL = nil
+            decisionHandler(.cancel)
+            return
+        }
         
         let scheme = url.scheme?.lowercased() ?? ""
         
@@ -744,21 +909,19 @@ extension WebViewController: WKNavigationDelegate {
 
 extension WebViewController: WKUIDelegate {
     
-    // Prevent new windows/tabs - load in same webview instead
+    // Route new windows/tabs to Monoscope windows
     func webView(_ webView: WKWebView,
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        
-        // Handle target="_blank" and window.open() by navigating in same window
-        if let url = navigationAction.request.url {
-            print("🔗 Intercepted new window request, loading in same window: \(url)")
-            webView.load(URLRequest(url: url))
+        if let url = navigationAction.request.url,
+           let appDelegate = NSApp.delegate as? AppDelegate {
+            appDelegate.openURLInMonoscope(url)
         }
-        
-        // Return nil to prevent new window creation
+
         return nil
     }
+
     
     // Handle JavaScript alerts
     func webView(_ webView: WKWebView,
@@ -796,6 +959,20 @@ extension WebViewController: WKUIDelegate {
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         // Deny all credential storage requests
         completionHandler(.performDefaultHandling, nil)
+    }
+}
+
+// MARK: - WKScriptMessageHandler
+
+extension WebViewController: WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "monoscopeContext" else { return }
+
+        if let href = message.body as? String, let url = URL(string: href) {
+            lastContextMenuLinkURL = url
+        } else {
+            lastContextMenuLinkURL = nil
+        }
     }
 }
 

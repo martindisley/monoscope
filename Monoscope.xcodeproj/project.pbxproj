@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		21BE94044A8906065804DB21 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D2392E2E66C2BA26BCBE2B9 /* Constants.swift */; };
+		A20000000000000000000001 /* MonoscopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* MonoscopeTests.swift */; };
+		A20000000000000000000002 /* MonoscopeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* MonoscopeUITests.swift */; };
 		25EAD80012D74BAB40462394 /* filter-rules.json in Resources */ = {isa = PBXBuildFile; fileRef = 109E53675B70E1FC20DDAF79 /* filter-rules.json */; };
 		2AAED60C037AE789B01A1164 /* WebViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9EFC6DD2EEE59B7A220AA4 /* WebViewController.swift */; };
 		3F2A1B9C0D2E4F1A9C0B1234 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C8D9EAF0B1C2D3E4F5A6789 /* HistoryStore.swift */; };
@@ -43,6 +45,10 @@
 		87479E935EABEA82FEA09C83 /* URLRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = URLRouter.swift; sourceTree = "<group>"; };
 		9A3835145D6FA93ADA66940F /* Monoscope.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Monoscope.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E55EEA8E4F678F5896FFF27 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000001 /* MonoscopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonoscopeTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000002 /* MonoscopeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonoscopeUITests.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* MonoscopeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonoscopeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000004 /* MonoscopeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonoscopeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1A8B31B7FB0FECF84178611 /* filter-rules-strict.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "filter-rules-strict.json"; sourceTree = "<group>"; };
 		A8A719EB779BF1A734438C46 /* ContentBlocker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentBlocker.swift; sourceTree = "<group>"; };
 		AFC50FBD0283E790985FD691 /* MenuBarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarManager.swift; sourceTree = "<group>"; };
@@ -63,6 +69,22 @@
 				AFC50FBD0283E790985FD691 /* MenuBarManager.swift */,
 			);
 			path = UI;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000001 /* MonoscopeTests */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000001 /* MonoscopeTests.swift */,
+			);
+			path = MonoscopeTests;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000002 /* MonoscopeUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002 /* MonoscopeUITests.swift */,
+			);
+			path = MonoscopeUITests;
 			sourceTree = "<group>";
 		};
 		615AFDE1861482EBF9FE883D /* Resources */ = {
@@ -103,6 +125,8 @@
 			isa = PBXGroup;
 			children = (
 				9A3835145D6FA93ADA66940F /* Monoscope.app */,
+				A10000000000000000000003 /* MonoscopeTests.xctest */,
+				A10000000000000000000004 /* MonoscopeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +155,8 @@
 			isa = PBXGroup;
 			children = (
 				888D34470D8ECA6FCCB02A22 /* Monoscope */,
+				A40000000000000000000001 /* MonoscopeTests */,
+				A40000000000000000000002 /* MonoscopeUITests */,
 				BCDB2C5F97E33CAA82AC1F41 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -148,6 +174,23 @@
 		};
 /* End PBXGroup section */
 
+/* Begin PBXContainerItemProxy section */
+		A80000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75B4D95B44453FD9C1023CD0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5373F6F13AB35516B90BF51E;
+			remoteInfo = Monoscope;
+		};
+		A80000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75B4D95B44453FD9C1023CD0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5373F6F13AB35516B90BF51E;
+			remoteInfo = Monoscope;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXNativeTarget section */
 		5373F6F13AB35516B90BF51E /* Monoscope */ = {
 			isa = PBXNativeTarget;
@@ -155,6 +198,7 @@
 			buildPhases = (
 				9D1EE95A6E98586B92C3CC2F /* Sources */,
 				937DCF0EE8B8BC139B812F5B /* Resources */,
+				B80000000000000000000001 /* Copy App to Applications */,
 			);
 			buildRules = (
 			);
@@ -166,6 +210,42 @@
 			productName = Monoscope;
 			productReference = 9A3835145D6FA93ADA66940F /* Monoscope.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A50000000000000000000001 /* MonoscopeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A60000000000000000000001 /* Build configuration list for PBXNativeTarget "MonoscopeTests" */;
+			buildPhases = (
+				A30000000000000000000001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A70000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = MonoscopeTests;
+			packageProductDependencies = (
+			);
+			productName = MonoscopeTests;
+			productReference = A10000000000000000000003 /* MonoscopeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A50000000000000000000002 /* MonoscopeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A60000000000000000000002 /* Build configuration list for PBXNativeTarget "MonoscopeUITests" */;
+			buildPhases = (
+				A30000000000000000000002 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A70000000000000000000002 /* PBXTargetDependency */,
+			);
+			name = MonoscopeUITests;
+			packageProductDependencies = (
+			);
+			productName = MonoscopeUITests;
+			productReference = A10000000000000000000004 /* MonoscopeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -179,6 +259,12 @@
 					5373F6F13AB35516B90BF51E = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
+					};
+					A50000000000000000000001 = {
+						TestTargetID = 5373F6F13AB35516B90BF51E;
+					};
+					A50000000000000000000002 = {
+						TestTargetID = 5373F6F13AB35516B90BF51E;
 					};
 				};
 			};
@@ -197,9 +283,28 @@
 			projectRoot = "";
 			targets = (
 				5373F6F13AB35516B90BF51E /* Monoscope */,
+				A50000000000000000000001 /* MonoscopeTests */,
+				A50000000000000000000002 /* MonoscopeUITests */,
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B80000000000000000000001 /* Copy App to Applications */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy App to Applications";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nSRC=\"$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME\"\nDEST=\"/Applications/$FULL_PRODUCT_NAME\"\nif [ -d \"$SRC\" ]; then\n  /usr/bin/ditto \"$SRC\" \"$DEST\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
 		937DCF0EE8B8BC139B812F5B /* Resources */ = {
@@ -238,7 +343,36 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A30000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000001 /* MonoscopeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A30000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000002 /* MonoscopeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A70000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5373F6F13AB35516B90BF51E /* Monoscope */;
+			targetProxy = A80000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		A70000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5373F6F13AB35516B90BF51E /* Monoscope */;
+			targetProxy = A80000000000000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		4185B3F5869436E47D1FB590 /* Debug */ = {
@@ -266,6 +400,80 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
+		};
+		A90000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoscope.MonoscopeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Monoscope.app/Contents/MacOS/Monoscope";
+			};
+			name = Debug;
+		};
+		A90000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoscope.MonoscopeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Monoscope.app/Contents/MacOS/Monoscope";
+			};
+			name = Release;
+		};
+		A90000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoscope.MonoscopeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Monoscope;
+			};
+			name = Debug;
+		};
+		A90000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.monoscope.MonoscopeUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Monoscope;
+			};
+			name = Release;
 		};
 		7FB7C7E4D15516258D47696C /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -424,6 +632,24 @@
 			buildConfigurations = (
 				7FB7C7E4D15516258D47696C /* Debug */,
 				F93E817EF9236D97A917C287 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A60000000000000000000001 /* Build configuration list for PBXNativeTarget "MonoscopeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000000000000000000001 /* Debug */,
+				A90000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A60000000000000000000002 /* Build configuration list for PBXNativeTarget "MonoscopeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000000000000000000003 /* Debug */,
+				A90000000000000000000004 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

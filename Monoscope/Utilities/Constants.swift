@@ -34,6 +34,15 @@ enum Constants {
         static let filterRulesStrictFilename = "filter-rules-strict"
         static let filterRulesExtension = "json"
     }
+
+    enum Testing {
+        static let uiTestingArgument = "-ui-testing"
+        static let testURLKey = "MONO_TEST_URL"
+        static let testSuiteKey = "MONO_TEST_SUITE"
+        static let testResultsPathKey = "MONO_TEST_RESULTS_PATH"
+        static let openedWindowCountKey = "monoscope.test.openedWindowCount"
+        static let lastOpenedURLKey = "monoscope.test.lastOpenedURL"
+    }
     
     // Common browsers
     static let commonBrowsers: [(name: String, path: String)] = [
