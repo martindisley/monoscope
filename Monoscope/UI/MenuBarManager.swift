@@ -28,15 +28,10 @@ class MenuBarManager: NSObject {
         }
         
         // Set icon
-        if let image = NSImage(named: "MenuBarIcon") {
-            image.isTemplate = true
-            button.image = image
-        } else {
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-            let image = NSImage(systemSymbolName: "scope", accessibilityDescription: "Monoscope")
-            button.image = image?.withSymbolConfiguration(config)
-            button.image?.isTemplate = true
-        }
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        let image = NSImage(systemSymbolName: "circle", accessibilityDescription: "Monoscope")
+        button.image = image?.withSymbolConfiguration(config)
+        button.image?.isTemplate = true
         
         // Create menu
         let menu = NSMenu()

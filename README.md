@@ -1,5 +1,7 @@
 # Monoscope
 
+![Monoscope logo](Monoscope/Resources/monoscope-icon.png)
+
 A minimal macOS browser designed as a quick preview layer before opening links in your main browser.
 
 ## Features
