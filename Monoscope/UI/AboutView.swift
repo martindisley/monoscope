@@ -11,9 +11,9 @@ struct AboutView: View {
     var body: some View {
         VStack(spacing: 20) {
             // App Icon
-            Image(systemName: "scope")
-                .font(.system(size: 64))
-                .foregroundStyle(.blue.gradient)
+            Image("MonoscopeLogo")
+                .resizable()
+                .frame(width: 96, height: 96)
             
             // App Name & Version
             VStack(spacing: 4) {
