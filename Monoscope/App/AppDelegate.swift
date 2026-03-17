@@ -88,8 +88,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func openURLInMonoscope(_ url: URL) {
-        urlRouter.openInNewWindow(url)
+    func openURLInMonoscope(_ url: URL, httpFallbackURL: URL? = nil) {
+        urlRouter.openInNewWindow(url, httpFallbackURL: httpFallbackURL)
     }
     
     // MARK: - Window Management

@@ -21,11 +21,17 @@ class WebViewController: NSViewController {
     private var isAddressBarVisible = false
     private var lastContextMenuLinkURL: URL?
     private var suppressNavigationURL: URL?
+    private var pendingHTTPFallbackURL: URL?
+    private var pendingHTTPSUpgradeURL: URL?
     
     var onRequestClose: (() -> Void)?
     
-    init(url: URL) {
+    init(url: URL, httpFallbackURL: URL? = nil) {
         self.initialURL = url
+        self.pendingHTTPFallbackURL = httpFallbackURL
+        if httpFallbackURL != nil, url.scheme?.lowercased() == "https" {
+            self.pendingHTTPSUpgradeURL = url
+        }
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -770,7 +776,12 @@ extension WebViewController: WKNavigationDelegate {
 
         if navigationAction.targetFrame == nil,
            let appDelegate = NSApp.delegate as? AppDelegate {
-            appDelegate.openURLInMonoscope(url)
+            if url.scheme?.lowercased() == "http",
+               let httpsURL = httpsURL(for: url) {
+                appDelegate.openURLInMonoscope(httpsURL, httpFallbackURL: url)
+            } else {
+                appDelegate.openURLInMonoscope(url)
+            }
             decisionHandler(.cancel)
             return
         }
@@ -783,6 +794,24 @@ extension WebViewController: WKNavigationDelegate {
         }
         
         let scheme = url.scheme?.lowercased() ?? ""
+
+        if scheme == "http" {
+            if let pendingURL = pendingHTTPFallbackURL,
+               pendingURL.absoluteString == url.absoluteString {
+                pendingHTTPFallbackURL = nil
+                pendingHTTPSUpgradeURL = nil
+                decisionHandler(.allow)
+                return
+            }
+
+            if let httpsURL = httpsURL(for: url) {
+                pendingHTTPFallbackURL = url
+                pendingHTTPSUpgradeURL = httpsURL
+                webView.load(URLRequest(url: httpsURL))
+                decisionHandler(.cancel)
+                return
+            }
+        }
         
         // Allow http and https
         if scheme == "http" || scheme == "https" {
@@ -814,6 +843,11 @@ extension WebViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // Could update UI here (e.g., show page title)
         if let url = webView.url {
+            if let pendingHTTPSUpgradeURL,
+               url.absoluteString == pendingHTTPSUpgradeURL.absoluteString {
+                pendingHTTPFallbackURL = nil
+                self.pendingHTTPSUpgradeURL = nil
+            }
             NotificationCenter.default.post(name: .currentURLDidChange, object: url)
             HistoryStore.shared.add(url: url, title: webView.title)
             if !isAddressBarVisible || addressField?.currentEditor() == nil {
@@ -834,6 +868,10 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
         
+        if attemptHTTPFallbackIfNeeded(for: webView) {
+            return
+        }
+
         print("❌ Navigation failed: \(error.localizedDescription)")
         showErrorPage(error: error)
     }
@@ -846,6 +884,10 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
         
+        if attemptHTTPFallbackIfNeeded(for: webView) {
+            return
+        }
+
         print("❌ Provisional navigation failed: \(error.localizedDescription)")
         showErrorPage(error: error)
     }
@@ -909,6 +951,28 @@ extension WebViewController: WKNavigationDelegate {
         </html>
         """
         webView.loadHTMLString(errorHTML, baseURL: nil)
+    }
+
+    private func attemptHTTPFallbackIfNeeded(for webView: WKWebView) -> Bool {
+        guard let pendingURL = pendingHTTPFallbackURL,
+              let pendingHTTPSUpgradeURL else {
+            return false
+        }
+
+        if let failingURL = webView.url,
+           failingURL.absoluteString != pendingHTTPSUpgradeURL.absoluteString {
+            return false
+        }
+
+        self.pendingHTTPSUpgradeURL = nil
+        webView.load(URLRequest(url: pendingURL))
+        return true
+    }
+
+    private func httpsURL(for url: URL) -> URL? {
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.scheme = "https"
+        return components?.url
     }
 }
 

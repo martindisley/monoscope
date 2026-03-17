@@ -13,7 +13,7 @@ class URLRouter {
     weak var appDelegate: AppDelegate?
     
     /// Opens a URL in a new mini window
-    func openInNewWindow(_ url: URL) {
+    func openInNewWindow(_ url: URL, httpFallbackURL: URL? = nil) {
         print("🌐 Opening URL in new window: \(url)")
         
         let scheme = url.scheme?.lowercased() ?? ""
@@ -35,7 +35,7 @@ class URLRouter {
         recordTestOpenIfNeeded(url)
 
         // Create new window
-        let windowController = MiniWindowController(url: url)
+        let windowController = MiniWindowController(url: url, httpFallbackURL: httpFallbackURL)
         
         // Register with app delegate for tracking
         appDelegate?.registerWindow(windowController)

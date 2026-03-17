@@ -20,7 +20,7 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
     var onClose: ((MiniWindowController) -> Void)?
     private var cascadeScreenID: NSNumber?
     
-    convenience init(url: URL) {
+    convenience init(url: URL, httpFallbackURL: URL? = nil) {
         // Create the frameless panel with default size
         let usesNonActivatingWindows = SettingsStore.shared.settings.nonActivatingWindows
         var styleMask: NSWindow.StyleMask = [.titled, .closable, .resizable, .fullSizeContentView]
@@ -51,7 +51,7 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
         print("🏗 After appearance setup, frame: \(panel.frame)")
         
         // Create and set up web view controller
-        webViewController = WebViewController(url: url)
+        webViewController = WebViewController(url: url, httpFallbackURL: httpFallbackURL)
         webViewController.onRequestClose = { [weak self] in
             self?.close()
         }
