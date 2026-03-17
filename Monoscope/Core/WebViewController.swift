@@ -261,6 +261,8 @@ class WebViewController: NSViewController {
         let field = AddressBarTextField()
         field.translatesAutoresizingMaskIntoConstraints = false
         field.isBordered = false
+        field.isEditable = true
+        field.isSelectable = true
         field.backgroundColor = .clear
         field.focusRingType = .none
         field.font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -667,6 +669,11 @@ class WebViewController: NSViewController {
     // MARK: - Keyboard Handling
     
     override func keyDown(with event: NSEvent) {
+        if isAddressBarVisible {
+            super.keyDown(with: event)
+            return
+        }
+
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         
         // Shift+Command key combinations
@@ -1044,6 +1051,34 @@ class TitleBarView: NSView {
 
 class AddressBarTextField: NSTextField {
     var onEscape: (() -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let action: Selector
+        switch key {
+        case "v":
+            action = #selector(NSText.paste(_:))
+        case "c":
+            action = #selector(NSText.copy(_:))
+        case "x":
+            action = #selector(NSText.cut(_:))
+        case "a":
+            action = #selector(NSText.selectAll(_:))
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
+
+        if let editor = currentEditor() {
+            NSApp.sendAction(action, to: editor, from: self)
+        } else {
+            NSApp.sendAction(action, to: self, from: self)
+        }
+        return true
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {
