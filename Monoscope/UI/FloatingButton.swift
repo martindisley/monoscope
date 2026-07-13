@@ -40,7 +40,7 @@ struct FloatingButton: View {
 struct FloatingButton_Previews: PreviewProvider {
     static var previews: some View {
         FloatingButton(action: {
-            print("Open tapped")
+            debugLog("Open tapped")
         }, browserName: "Chrome")
         .frame(width: 400, height: 300)
     }

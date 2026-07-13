@@ -8,6 +8,13 @@
 import Foundation
 import AppKit
 
+@inline(__always)
+func debugLog(_ message: @autoclosure () -> String) {
+#if DEBUG
+    print(message())
+#endif
+}
+
 enum Constants {
     // Window defaults
     static let defaultWindowWidth: CGFloat = 1400

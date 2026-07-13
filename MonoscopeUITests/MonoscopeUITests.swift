@@ -2,6 +2,31 @@ import XCTest
 import Foundation
 
 final class MonoscopeUITests: XCTestCase {
+    func testEscapeClosesWindowAfterFocusingWebContent() {
+        let app = launchApp()
+        let webView = app.webViews.firstMatch
+        XCTAssertTrue(webView.waitForExistence(timeout: 5))
+
+        webView.click()
+        webView.typeKey(.escape, modifierFlags: [])
+
+        XCTAssertTrue(waitForDisappearance(of: webView))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 2) || app.state == .runningForeground)
+    }
+
+    func testRedCloseButtonClosesWindow() {
+        let app = launchApp()
+        let webView = app.webViews.firstMatch
+        XCTAssertTrue(webView.waitForExistence(timeout: 5))
+
+        let closeButton = app.buttons["monoscope-close-button"]
+        XCTAssertTrue(closeButton.waitForExistence(timeout: 5))
+        closeButton.click()
+
+        XCTAssertTrue(waitForDisappearance(of: webView))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 2) || app.state == .runningForeground)
+    }
+
     func testContextMenuOpensNewWindowForLink() {
         let app = XCUIApplication()
         let suiteName = "com.monoscope.Monoscope"
@@ -57,5 +82,21 @@ final class MonoscopeUITests: XCTestCase {
         let result = XCTWaiter().wait(for: [expectation], timeout: 5.0)
 
         XCTAssertEqual(result, .completed)
+    }
+
+    private func launchApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        let html = "<html><body style='width:100vw;height:100vh'>Monoscope test page</body></html>"
+        let encodedHTML = html.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? html
+        app.launchArguments = ["-ui-testing"]
+        app.launchEnvironment["MONO_TEST_URL"] = "data:text/html,\(encodedHTML)"
+        app.launch()
+        return app
+    }
+
+    private func waitForDisappearance(of element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let predicate = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 }

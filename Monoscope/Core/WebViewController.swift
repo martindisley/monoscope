@@ -19,12 +19,14 @@ class WebViewController: NSViewController {
     private var addressField: AddressBarTextField?
     private var addressBarMonitor: Any?
     private var isAddressBarVisible = false
-    private var lastContextMenuLinkURL: URL?
     private var suppressNavigationURL: URL?
     private var suppressNextBlankNavigation = false
     private var pendingHTTPFallbackURL: URL?
     private var pendingHTTPSUpgradeURL: URL?
+    private var titleObservation: NSKeyValueObservation?
+    private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var isShutDown = false
     
     var onRequestClose: (() -> Void)?
     
@@ -62,8 +64,8 @@ class WebViewController: NSViewController {
         view.addSubview(titleBar)
         self.titleBarView = titleBar
         
-        print("📐 Title bar frame: \(titleBar.frame)")
-        print("📐 View bounds: \(view.bounds)")
+        debugLog("📐 Title bar frame: \(titleBar.frame)")
+        debugLog("📐 View bounds: \(view.bounds)")
     }
     
     override func viewDidLoad() {
@@ -96,35 +98,40 @@ class WebViewController: NSViewController {
     }
     
     private func setupWebView() {
+        guard !isShutDown else { return }
+
         // Configure WebKit
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default() // Persistent cookies/storage
-        configureUserScripts(in: config)
         
         // Apply ad blocker if enabled
         if SettingsStore.shared.settings.enableAdBlocker {
-            print("🛡️ Ad blocker enabled, applying content rules...")
+            debugLog("🛡️ Ad blocker enabled, applying content rules...")
             ContentBlocker.shared.applyRules(to: config) { [weak self] success in
+                guard let self, !self.isShutDown else { return }
                 if success {
-                    print("✅ Ad blocker active")
+                    debugLog("✅ Ad blocker active")
                 } else {
-                    print("⚠️ Ad blocker failed to initialize")
+                    debugLog("⚠️ Ad blocker failed to initialize")
                 }
                 // Create webview after rules are applied (or failed)
-                self?.createWebView(with: config)
+                self.createWebView(with: config)
             }
         } else {
-            print("🔓 Ad blocker disabled")
+            debugLog("🔓 Ad blocker disabled")
             // Create webview immediately if ad blocker is disabled
             createWebView(with: config)
         }
     }
     
     private func createWebView(with config: WKWebViewConfiguration) {
+        guard !isShutDown, webView == nil else { return }
+
         // Create webview - leave room for title bar at top
         var webViewFrame = view.bounds
         webViewFrame.size.height -= Constants.titleBarHeight
-        webView = WKWebView(frame: webViewFrame, configuration: config)
+        let webView = WKWebView(frame: webViewFrame, configuration: config)
+        self.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -134,8 +141,9 @@ class WebViewController: NSViewController {
         
         view.addSubview(webView)
         
-        // Update title when page loads
-        webView.addObserver(self, forKeyPath: "title", options: .new, context: nil)
+        titleObservation = webView.observe(\.title, options: .new) { [weak self] webView, _ in
+            self?.titleBarView?.updateTitle(webView.title ?? "")
+        }
         
         // Now that webView exists, restore zoom and setup floating button
         restoreZoomLevel()
@@ -148,80 +156,49 @@ class WebViewController: NSViewController {
         }
     }
 
-    private func configureUserScripts(in config: WKWebViewConfiguration) {
-        let contentController = WKUserContentController()
-        contentController.add(self, name: "monoscopeContext")
-
-        let scriptSource = """
-        (function() {
-            if (window.__monoscopeContextListenerInstalled) { return; }
-            window.__monoscopeContextListenerInstalled = true;
-
-            function findLinkHref(event) {
-                if (event && typeof event.composedPath === 'function') {
-                    const path = event.composedPath();
-                    for (const node of path) {
-                        if (node && node.tagName === 'A' && node.href) {
-                            return node.href;
-                        }
-                        if (node && typeof node.href === 'string') {
-                            return node.href;
-                        }
-                    }
-                }
-
-                const target = event ? event.target : null;
-                const link = target && target.closest ? target.closest('a') : null;
-                return link && link.href ? link.href : null;
-            }
-
-            function reportLink(event) {
-                const href = findLinkHref(event);
-                if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.monoscopeContext) {
-                    window.webkit.messageHandlers.monoscopeContext.postMessage(href);
-                }
-            }
-
-            document.addEventListener('contextmenu', reportLink, true);
-            document.addEventListener('mousedown', function(event) {
-                if (event && event.button === 2) {
-                    reportLink(event);
-                }
-            }, true);
-            document.addEventListener('auxclick', function(event) {
-                if (event && event.button === 2) {
-                    reportLink(event);
-                }
-            }, true);
-        })();
-        """
-
-        let userScript = WKUserScript(
-            source: scriptSource,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false
-        )
-
-        contentController.addUserScript(userScript)
-        config.userContentController = contentController
-    }
-    
-    override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
-        if keyPath == "title" {
-            titleBarView?.updateTitle(webView.title ?? "")
-        }
-    }
-    
     deinit {
-        // Remove KVO observer
-        webView?.removeObserver(self, forKeyPath: "title")
+        shutdown()
+    }
 
+    func shutdown() {
+        guard !isShutDown else { return }
+        isShutDown = true
+
+        for download in activeDownloads.values {
+            download.cancel { _ in }
+            download.delegate = nil
+        }
+        activeDownloads.removeAll()
+        downloadDestinations.removeAll()
+
+        disposeWebView()
+        removeAddressBarMonitor()
+        NotificationCenter.default.removeObserver(self)
+
+        addressField?.delegate = nil
+        addressField?.onEscape = nil
+        onRequestClose = nil
+        initialURL = nil
+    }
+
+    private func disposeWebView() {
+        titleObservation?.invalidate()
+        titleObservation = nil
+
+        guard let webView else { return }
+        webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.removeFromSuperview()
+        self.webView = nil
+    }
+
+    private func removeAddressBarMonitor() {
         if let monitor = addressBarMonitor {
             NSEvent.removeMonitor(monitor)
+            addressBarMonitor = nil
         }
-        
-        // Remove notification observers
-        NotificationCenter.default.removeObserver(self)
     }
     
     private func setupFloatingButton() {
@@ -316,7 +293,7 @@ class WebViewController: NSViewController {
     @objc func adBlockerSettingsDidChange() {
         // Content rules are baked into WKWebViewConfiguration at creation time,
         // so we need to recreate the webview to apply/remove them
-        print("🔄 Ad blocker settings changed, recreating webview...")
+        debugLog("🔄 Ad blocker settings changed, recreating webview...")
         recreateWebView()
     }
 
@@ -328,7 +305,6 @@ class WebViewController: NSViewController {
         guard let menu = notification.object as? NSMenu else { return }
         guard view.window?.isKeyWindow == true else { return }
 
-        lastContextMenuLinkURL = nil
         if let event = NSApp.currentEvent {
             switch event.type {
             case .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
@@ -362,10 +338,9 @@ class WebViewController: NSViewController {
         menu.addItem(clearItem)
 
         if let event = NSApp.currentEvent {
-            resolveContextMenuLinkURL(at: event.locationInWindow) { [weak self, weak menu, weak openItem] url in
+            resolveContextMenuLinkURL(at: event.locationInWindow) { [weak menu, weak openItem] url in
                 guard let menu, let openItem else { return }
                 if let url {
-                    self?.lastContextMenuLinkURL = url
                     openItem.representedObject = url
                     openItem.isHidden = false
                     openItem.isEnabled = true
@@ -434,13 +409,11 @@ class WebViewController: NSViewController {
     }
     
     private func recreateWebView() {
+        guard !isShutDown, let webView else { return }
+
         // Save current URL to restore after recreation
         let currentURL = webView.url
-        
-        // Remove old webview
-        webView.removeObserver(self, forKeyPath: "title")
-        webView.removeFromSuperview()
-        webView = nil
+        disposeWebView()
         
         // Remove floating button (will be recreated with new webview)
         floatingButtonHost?.removeFromSuperview()
@@ -468,7 +441,7 @@ class WebViewController: NSViewController {
         pasteboard.clearContents()
         pasteboard.setString(currentURL.absoluteString, forType: .string)
         
-        print("📋 Copied URL to clipboard: \(currentURL.absoluteString)")
+        debugLog("📋 Copied URL to clipboard: \(currentURL.absoluteString)")
     }
 
     @objc private func openLinkInNewWindowFromMenu(_ sender: NSMenuItem) {
@@ -513,15 +486,15 @@ class WebViewController: NSViewController {
         }
 
         let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
-        WKWebsiteDataStore.default().fetchDataRecords(ofTypes: dataTypes) { records in
+        WKWebsiteDataStore.default().fetchDataRecords(ofTypes: dataTypes) { [weak self] records in
             let matchingRecords = records.filter { record in
                 record.displayName == host || record.displayName.hasSuffix(".\(host)")
             }
 
             WKWebsiteDataStore.default().removeData(ofTypes: dataTypes, for: matchingRecords) {
                 DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .websiteDataDidClear, object: nil)
-                    print("🗑️ Cleared website data for \(host)")
+                    self?.webView?.reloadFromOrigin()
+                    debugLog("🗑️ Cleared website data for \(host)")
                 }
             }
         }
@@ -557,6 +530,20 @@ class WebViewController: NSViewController {
         onRequestClose?()
     }
 
+    func handleEscapeKey() -> Bool {
+        if isAddressBarVisible {
+            hideAddressBar()
+            return true
+        }
+
+        guard SettingsStore.shared.settings.escClosesWindow else {
+            return false
+        }
+
+        closeWindow()
+        return true
+    }
+
     private func showAddressBar() {
         guard let container = addressBarContainer, let field = addressField else { return }
 
@@ -587,11 +574,7 @@ class WebViewController: NSViewController {
         isAddressBarVisible = false
         addressBarContainer?.isHidden = true
         view.window?.makeFirstResponder(webView)
-
-        if let monitor = addressBarMonitor {
-            NSEvent.removeMonitor(monitor)
-            addressBarMonitor = nil
-        }
+        removeAddressBarMonitor()
     }
 
     private func normalizedURL(from input: String) -> URL? {
@@ -659,9 +642,9 @@ class WebViewController: NSViewController {
         if let zoomValue = defaults.value(forKey: "MonoscopeZoomLevel") as? CGFloat,
            zoomValue >= 0.5 && zoomValue <= 3.0 { // Sanity check
             webView.pageZoom = zoomValue
-            print("🔍 Restored zoom level: \(Int(zoomValue * 100))%")
+            debugLog("🔍 Restored zoom level: \(Int(zoomValue * 100))%")
         } else {
-            print("🔍 Using default zoom level: 100%")
+            debugLog("🔍 Using default zoom level: 100%")
         }
     }
     
@@ -670,7 +653,7 @@ class WebViewController: NSViewController {
         if zoomValue >= 0.5 && zoomValue <= 3.0 { // Sanity check
             let defaults = UserDefaults.standard
             defaults.set(zoomValue, forKey: "MonoscopeZoomLevel")
-            print("💾 Saved zoom level: \(Int(zoomValue * 100))%")
+            debugLog("💾 Saved zoom level: \(Int(zoomValue * 100))%")
         }
     }
     
@@ -743,16 +726,8 @@ class WebViewController: NSViewController {
         }
         
         // Escape key (keyCode 53)
-        if event.keyCode == 53 {
-            if isAddressBarVisible {
-                hideAddressBar()
-                return
-            }
-
-            if SettingsStore.shared.settings.escClosesWindow {
-                closeWindow()
-                return
-            }
+        if event.keyCode == 53, handleEscapeKey() {
+            return
         }
         
         super.keyDown(with: event)
@@ -844,14 +819,14 @@ extension WebViewController: WKNavigationDelegate {
         // Only forward schemes that make sense to open externally
         let externalSchemes = ["mailto", "tel", "sms", "facetime", "maps"]
         if externalSchemes.contains(scheme) {
-            print("📤 Forwarding external URL to system: \(url)")
+            debugLog("📤 Forwarding external URL to system: \(url)")
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
             return
         }
         
         // Unknown scheme - cancel to be safe
-        print("⚠️ Blocked unknown URL scheme: \(scheme)://")
+        debugLog("⚠️ Blocked unknown URL scheme: \(scheme)://")
         decisionHandler(.cancel)
     }
 
@@ -880,14 +855,13 @@ extension WebViewController: WKNavigationDelegate {
                 pendingHTTPFallbackURL = nil
                 self.pendingHTTPSUpgradeURL = nil
             }
-            NotificationCenter.default.post(name: .currentURLDidChange, object: url)
             HistoryStore.shared.add(url: url, title: webView.title)
             if !isAddressBarVisible || addressField?.currentEditor() == nil {
                 addressField?.stringValue = url.absoluteString
             }
-            print("✅ Page loaded successfully: \(url.absoluteString)")
+            debugLog("✅ Page loaded successfully: \(url.absoluteString)")
         } else {
-            print("✅ Page loaded successfully: unknown")
+            debugLog("✅ Page loaded successfully: unknown")
         }
     }
     
@@ -896,7 +870,7 @@ extension WebViewController: WKNavigationDelegate {
         // This happens when navigating away before a page finishes loading
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-            print("⏭️ Navigation cancelled (normal behavior)")
+            debugLog("⏭️ Navigation cancelled (normal behavior)")
             return
         }
         
@@ -904,7 +878,7 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
-        print("❌ Navigation failed: \(error.localizedDescription)")
+        debugLog("❌ Navigation failed: \(error.localizedDescription)")
         showErrorPage(error: error)
     }
     
@@ -912,7 +886,7 @@ extension WebViewController: WKNavigationDelegate {
         // Don't show error page for cancelled navigations (error -999)
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-            print("⏭️ Provisional navigation cancelled (normal behavior)")
+            debugLog("⏭️ Provisional navigation cancelled (normal behavior)")
             return
         }
         
@@ -920,7 +894,7 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
-        print("❌ Provisional navigation failed: \(error.localizedDescription)")
+        debugLog("❌ Provisional navigation failed: \(error.localizedDescription)")
         showErrorPage(error: error)
     }
     
@@ -1090,6 +1064,10 @@ extension WebViewController: WKUIDelegate {
         return nil
     }
 
+    func webViewDidClose(_ webView: WKWebView) {
+        closeWindow()
+    }
+
     
     // Handle JavaScript alerts
     func webView(_ webView: WKWebView,
@@ -1134,10 +1112,20 @@ extension WebViewController: WKUIDelegate {
 
 extension WebViewController: WKDownloadDelegate {
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        guard !isShutDown else {
+            download.cancel { _ in }
+            return
+        }
+        activeDownloads[ObjectIdentifier(download)] = download
         download.delegate = self
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        guard !isShutDown else {
+            download.cancel { _ in }
+            return
+        }
+        activeDownloads[ObjectIdentifier(download)] = download
         download.delegate = self
     }
 
@@ -1149,9 +1137,9 @@ extension WebViewController: WKDownloadDelegate {
 
         if let destination {
             downloadDestinations[ObjectIdentifier(download)] = destination
-            print("⬇️ Downloading file to: \(destination.path)")
+            debugLog("⬇️ Downloading file to: \(destination.path)")
         } else {
-            print("⚠️ Failed to determine download destination for: \(suggestedFilename)")
+            debugLog("⚠️ Failed to determine download destination for: \(suggestedFilename)")
         }
 
         completionHandler(destination)
@@ -1159,31 +1147,20 @@ extension WebViewController: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         let key = ObjectIdentifier(download)
+        activeDownloads.removeValue(forKey: key)
         guard let destination = downloadDestinations.removeValue(forKey: key) else {
             return
         }
 
-        print("✅ Download finished: \(destination.path)")
+        debugLog("✅ Download finished: \(destination.path)")
         NSWorkspace.shared.activateFileViewerSelecting([destination])
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
-        print("❌ Download failed: \(error.localizedDescription)")
-    }
-}
-
-// MARK: - WKScriptMessageHandler
-
-extension WebViewController: WKScriptMessageHandler {
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "monoscopeContext" else { return }
-
-        if let href = message.body as? String, let url = URL(string: href) {
-            lastContextMenuLinkURL = url
-        } else {
-            lastContextMenuLinkURL = nil
-        }
+        let key = ObjectIdentifier(download)
+        activeDownloads.removeValue(forKey: key)
+        downloadDestinations.removeValue(forKey: key)
+        debugLog("❌ Download failed: \(error.localizedDescription)")
     }
 }
 

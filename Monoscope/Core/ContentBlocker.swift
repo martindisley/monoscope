@@ -55,7 +55,7 @@ class ContentBlocker {
             
             if let ruleList = ruleList {
                 // Rules already compiled, use them
-                print("✅ Loaded cached content blocking rules")
+                debugLog("✅ Loaded cached content blocking rules")
                 self.cachedRuleList = ruleList
                 DispatchQueue.main.async {
                     configuration.userContentController.add(ruleList)
@@ -63,14 +63,14 @@ class ContentBlocker {
                 }
             } else {
                 // Need to compile rules from JSON
-                print("📦 Compiling content blocking rules...")
+                debugLog("📦 Compiling content blocking rules...")
                 self.compileRules { success in
                     DispatchQueue.main.async {
                         if success, let ruleList = self.cachedRuleList {
                             configuration.userContentController.add(ruleList)
                             completion(true)
                         } else {
-                            print("⚠️ Failed to compile content blocking rules")
+                            debugLog("⚠️ Failed to compile content blocking rules")
                             completion(false)
                         }
                     }
@@ -85,7 +85,7 @@ class ContentBlocker {
         guard let rulesURL = Bundle.main.url(forResource: Constants.AdBlocker.filterRulesFilename, withExtension: Constants.AdBlocker.filterRulesExtension),
               let rulesData = try? Data(contentsOf: rulesURL),
               let rulesJSON = String(data: rulesData, encoding: .utf8) else {
-            print("❌ Failed to load \(Constants.AdBlocker.filterRulesFilename).\(Constants.AdBlocker.filterRulesExtension) from bundle")
+            debugLog("❌ Failed to load \(Constants.AdBlocker.filterRulesFilename).\(Constants.AdBlocker.filterRulesExtension) from bundle")
             completion(false)
             return
         }
@@ -96,13 +96,13 @@ class ContentBlocker {
             encodedContentRuleList: rulesJSON
         ) { [weak self] ruleList, error in
             if let error = error {
-                print("❌ Failed to compile content rules: \(error.localizedDescription)")
+                debugLog("❌ Failed to compile content rules: \(error.localizedDescription)")
                 completion(false)
                 return
             }
             
             if let ruleList = ruleList {
-                print("✅ Successfully compiled content blocking rules")
+                debugLog("✅ Successfully compiled content blocking rules")
                 self?.cachedRuleList = ruleList
                 completion(true)
             } else {
@@ -126,7 +126,7 @@ class ContentBlocker {
             
             if let ruleList = ruleList {
                 // Rules already compiled, use them
-                print("✅ Loaded cached strict content blocking rules")
+                debugLog("✅ Loaded cached strict content blocking rules")
                 self.cachedStrictRuleList = ruleList
                 DispatchQueue.main.async {
                     configuration.userContentController.add(ruleList)
@@ -134,14 +134,14 @@ class ContentBlocker {
                 }
             } else {
                 // Need to compile strict rules from JSON
-                print("📦 Compiling strict content blocking rules...")
+                debugLog("📦 Compiling strict content blocking rules...")
                 self.compileStrictRules { success in
                     DispatchQueue.main.async {
                         if success, let ruleList = self.cachedStrictRuleList {
                             configuration.userContentController.add(ruleList)
                             completion(true)
                         } else {
-                            print("⚠️ Failed to compile strict content blocking rules")
+                            debugLog("⚠️ Failed to compile strict content blocking rules")
                             completion(false)
                         }
                     }
@@ -156,7 +156,7 @@ class ContentBlocker {
         guard let rulesURL = Bundle.main.url(forResource: Constants.AdBlocker.filterRulesStrictFilename, withExtension: Constants.AdBlocker.filterRulesExtension),
               let rulesData = try? Data(contentsOf: rulesURL),
               let rulesJSON = String(data: rulesData, encoding: .utf8) else {
-            print("❌ Failed to load \(Constants.AdBlocker.filterRulesStrictFilename).\(Constants.AdBlocker.filterRulesExtension) from bundle")
+            debugLog("❌ Failed to load \(Constants.AdBlocker.filterRulesStrictFilename).\(Constants.AdBlocker.filterRulesExtension) from bundle")
             completion(false)
             return
         }
@@ -167,13 +167,13 @@ class ContentBlocker {
             encodedContentRuleList: rulesJSON
         ) { [weak self] ruleList, error in
             if let error = error {
-                print("❌ Failed to compile strict content rules: \(error.localizedDescription)")
+                debugLog("❌ Failed to compile strict content rules: \(error.localizedDescription)")
                 completion(false)
                 return
             }
             
             if let ruleList = ruleList {
-                print("✅ Successfully compiled strict content blocking rules")
+                debugLog("✅ Successfully compiled strict content blocking rules")
                 self?.cachedStrictRuleList = ruleList
                 completion(true)
             } else {
@@ -199,10 +199,10 @@ class ContentBlocker {
         group.enter()
         store.removeContentRuleList(forIdentifier: Constants.AdBlocker.ruleListIdentifier) { error in
             if let error = error {
-                print("⚠️ Failed to clear content blocker cache: \(error.localizedDescription)")
+                debugLog("⚠️ Failed to clear content blocker cache: \(error.localizedDescription)")
                 success = false
             } else {
-                print("🗑️ Cleared content blocker cache")
+                debugLog("🗑️ Cleared content blocker cache")
             }
             group.leave()
         }
@@ -211,10 +211,10 @@ class ContentBlocker {
         group.enter()
         store.removeContentRuleList(forIdentifier: Constants.AdBlocker.strictRuleListIdentifier) { error in
             if let error = error {
-                print("⚠️ Failed to clear strict content blocker cache: \(error.localizedDescription)")
+                debugLog("⚠️ Failed to clear strict content blocker cache: \(error.localizedDescription)")
                 // Don't fail if strict rules weren't compiled
             } else {
-                print("🗑️ Cleared strict content blocker cache")
+                debugLog("🗑️ Cleared strict content blocker cache")
             }
             group.leave()
         }

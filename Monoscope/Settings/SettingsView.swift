@@ -143,7 +143,6 @@ extension Notification.Name {
     static let windowActivationDidChange = Notification.Name("windowActivationDidChange")
     static let adBlockerSettingsDidChange = Notification.Name("adBlockerSettingsDidChange")
     static let websiteDataDidClear = Notification.Name("websiteDataDidClear")
-    static let currentURLDidChange = Notification.Name("currentURLDidChange")
 }
 
 #Preview {

@@ -317,6 +317,9 @@ This document contains a comprehensive test suite for validating all Monoscope f
 
 ### Web Content
 - [ ] Page with embedded video → plays correctly
+- [ ] Page with playing audio/video, then close via red button → playback stops immediately
+- [ ] Page with playing audio/video, then close via Escape → playback stops immediately
+- [ ] Close all page windows while media is playing → Monoscope remains idle in the menu bar
 - [ ] Page with iframes → renders correctly
 - [ ] Page with popups → opens in same window (not new window)
 - [ ] Page with file download → saves to Downloads and reveals the file in Finder
