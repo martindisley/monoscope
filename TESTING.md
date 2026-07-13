@@ -319,7 +319,7 @@ This document contains a comprehensive test suite for validating all Monoscope f
 - [ ] Page with embedded video → plays correctly
 - [ ] Page with iframes → renders correctly
 - [ ] Page with popups → opens in same window (not new window)
-- [ ] Page with file download → shows download dialog
+- [ ] Page with file download → saves to Downloads and reveals the file in Finder
 - [ ] Page requiring authentication → login works
 - [ ] Page with geolocation request → shows permission dialog
 - [ ] Page with notification request → shows permission dialog

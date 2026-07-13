@@ -21,8 +21,10 @@ class WebViewController: NSViewController {
     private var isAddressBarVisible = false
     private var lastContextMenuLinkURL: URL?
     private var suppressNavigationURL: URL?
+    private var suppressNextBlankNavigation = false
     private var pendingHTTPFallbackURL: URL?
     private var pendingHTTPSUpgradeURL: URL?
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     
     var onRequestClose: (() -> Void)?
     
@@ -56,7 +58,7 @@ class WebViewController: NSViewController {
             height: Constants.titleBarHeight
         ))
         titleBar.autoresizingMask = [.width, .minYMargin]
-        
+
         view.addSubview(titleBar)
         self.titleBarView = titleBar
         
@@ -774,6 +776,28 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
+        if let suppressedURL = suppressNavigationURL,
+           suppressedURL.absoluteString == url.absoluteString {
+            suppressNavigationURL = nil
+            decisionHandler(.cancel)
+            return
+        }
+
+        if suppressNextBlankNavigation && url.absoluteString == "about:blank" {
+            suppressNextBlankNavigation = false
+            decisionHandler(.cancel)
+            return
+        }
+
+        let scheme = url.scheme?.lowercased() ?? ""
+
+        if (scheme == "http" || scheme == "https") &&
+            (navigationAction.shouldPerformDownload || isLikelyDownloadURL(url)) {
+            suppressNextBlankNavigation = true
+            decisionHandler(.download)
+            return
+        }
+
         if navigationAction.targetFrame == nil,
            let appDelegate = NSApp.delegate as? AppDelegate {
             if url.scheme?.lowercased() == "http",
@@ -785,15 +809,6 @@ extension WebViewController: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
-
-        if let suppressedURL = suppressNavigationURL,
-           suppressedURL.absoluteString == url.absoluteString {
-            suppressNavigationURL = nil
-            decisionHandler(.cancel)
-            return
-        }
-        
-        let scheme = url.scheme?.lowercased() ?? ""
 
         if scheme == "http" {
             if let pendingURL = pendingHTTPFallbackURL,
@@ -838,6 +853,23 @@ extension WebViewController: WKNavigationDelegate {
         // Unknown scheme - cancel to be safe
         print("⚠️ Blocked unknown URL scheme: \(scheme)://")
         decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard let url = navigationResponse.response.url else {
+            decisionHandler(.allow)
+            return
+        }
+
+        if shouldDownload(navigationResponse) || isLikelyDownloadURL(url) {
+            suppressNextBlankNavigation = true
+            decisionHandler(.download)
+            return
+        }
+
+        decisionHandler(.allow)
     }
     
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -974,6 +1006,64 @@ extension WebViewController: WKNavigationDelegate {
         components?.scheme = "https"
         return components?.url
     }
+
+    private func shouldDownload(_ navigationResponse: WKNavigationResponse) -> Bool {
+        if !navigationResponse.canShowMIMEType {
+            return true
+        }
+
+        guard let response = navigationResponse.response as? HTTPURLResponse else {
+            return false
+        }
+
+        guard let contentDisposition = response.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() else {
+            return false
+        }
+
+        return contentDisposition.contains("attachment")
+    }
+
+    private func isLikelyDownloadURL(_ url: URL) -> Bool {
+        let downloadExtensions: Set<String> = [
+            "ics", "zip", "dmg", "pkg", "csv", "vcf", "doc", "docx",
+            "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key"
+        ]
+
+        return downloadExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    private func suggestedDownloadDestination(for filename: String) -> URL? {
+        guard let downloadsDirectory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+
+        let resolvedFilename = filename.isEmpty ? "download" : filename
+        let fileManager = FileManager.default
+        var destination = downloadsDirectory.appendingPathComponent(resolvedFilename)
+
+        if !fileManager.fileExists(atPath: destination.path) {
+            return destination
+        }
+
+        let baseName = (resolvedFilename as NSString).deletingPathExtension
+        let pathExtension = (resolvedFilename as NSString).pathExtension
+
+        for index in 2...1000 {
+            let candidateName: String
+            if pathExtension.isEmpty {
+                candidateName = "\(baseName) \(index)"
+            } else {
+                candidateName = "\(baseName) \(index).\(pathExtension)"
+            }
+
+            destination = downloadsDirectory.appendingPathComponent(candidateName)
+            if !fileManager.fileExists(atPath: destination.path) {
+                return destination
+            }
+        }
+
+        return nil
+    }
 }
 
 // MARK: - WKUIDelegate
@@ -985,6 +1075,13 @@ extension WebViewController: WKUIDelegate {
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url,
+           (navigationAction.shouldPerformDownload || isLikelyDownloadURL(url)) {
+            suppressNextBlankNavigation = true
+            webView.load(URLRequest(url: url))
+            return nil
+        }
+
         if let url = navigationAction.request.url,
            let appDelegate = NSApp.delegate as? AppDelegate {
             appDelegate.openURLInMonoscope(url)
@@ -1030,6 +1127,49 @@ extension WebViewController: WKUIDelegate {
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         // Deny all credential storage requests
         completionHandler(.performDefaultHandling, nil)
+    }
+}
+
+// MARK: - WKDownloadDelegate
+
+extension WebViewController: WKDownloadDelegate {
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload,
+                  decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let destination = suggestedDownloadDestination(for: suggestedFilename)
+
+        if let destination {
+            downloadDestinations[ObjectIdentifier(download)] = destination
+            print("⬇️ Downloading file to: \(destination.path)")
+        } else {
+            print("⚠️ Failed to determine download destination for: \(suggestedFilename)")
+        }
+
+        completionHandler(destination)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        let key = ObjectIdentifier(download)
+        guard let destination = downloadDestinations.removeValue(forKey: key) else {
+            return
+        }
+
+        print("✅ Download finished: \(destination.path)")
+        NSWorkspace.shared.activateFileViewerSelecting([destination])
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        print("❌ Download failed: \(error.localizedDescription)")
     }
 }
 

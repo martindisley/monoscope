@@ -305,7 +305,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nSRC=\"$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME\"\nDEST=\"/Applications/$FULL_PRODUCT_NAME\"\nif [ -d \"$SRC\" ]; then\n  /usr/bin/ditto \"$SRC\" \"$DEST\"\nfi\n";
+			shellScript = "set -e\nSRC=\"$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME\"\nDEST=\"/Applications/$FULL_PRODUCT_NAME\"\nif [ -d \"$SRC\" ]; then\n  /bin/rm -rf \"$DEST\"\n  /usr/bin/ditto \"$SRC\" \"$DEST\"\n  /usr/bin/xattr -cr \"$DEST\"\n  /usr/bin/codesign --force --deep --sign - \"$DEST\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
