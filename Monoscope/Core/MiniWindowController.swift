@@ -240,8 +240,13 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
     }
     
     func windowDidBecomeKey(_ notification: Notification) {
+        webViewController.beginObservingContextMenus()
         // Ensure web view is first responder for keyboard shortcuts
         webViewController.view.window?.makeFirstResponder(webViewController)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        webViewController.endObservingContextMenus()
     }
     
     func windowDidEndLiveResize(_ notification: Notification) {

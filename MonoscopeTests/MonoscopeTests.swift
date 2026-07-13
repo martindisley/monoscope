@@ -84,6 +84,56 @@ final class MonoscopeTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
+    func testSingleFlightCoalescesConcurrentWorkAndAllowsRetry() {
+        let singleFlight = SingleFlight<Int?>()
+        var operationCount = 0
+        var firstFinish: ((Int?) -> Void)?
+        var firstResults: [Int?] = []
+
+        for _ in 0..<3 {
+            singleFlight.run(operation: { finish in
+                operationCount += 1
+                firstFinish = finish
+            }) { result in
+                firstResults.append(result)
+            }
+        }
+
+        XCTAssertEqual(operationCount, 1)
+        firstFinish?(nil)
+        waitUntil { firstResults.count == 3 }
+        XCTAssertEqual(firstResults.count, 3)
+        XCTAssertTrue(firstResults.allSatisfy { $0 == nil })
+
+        var retryResult: Int?
+        singleFlight.run(operation: { finish in
+            operationCount += 1
+            finish(7)
+        }) { result in
+            retryResult = result
+        }
+
+        waitUntil { retryResult != nil }
+        XCTAssertEqual(operationCount, 2)
+        XCTAssertEqual(retryResult, 7)
+    }
+
+    func testBrowserDiscoveryUsesStablePathIdentifiers() {
+        let firstScan = BrowserDetector.findInstalledBrowsers()
+        let secondScan = BrowserDetector.findInstalledBrowsers()
+
+        XCTAssertEqual(firstScan.map(\.id), secondScan.map(\.id))
+        XCTAssertEqual(firstScan.map(\.id), firstScan.map { $0.appURL.path })
+        XCTAssertEqual(firstScan.map(\.name), secondScan.map(\.name))
+    }
+
+    func testExternalURLSchemesRemainUnchanged() {
+        XCTAssertEqual(
+            Constants.externalURLSchemes,
+            ["mailto", "tel", "sms", "facetime", "maps"]
+        )
+    }
+
     private func waitForDeallocation(
         _ references: [() -> AnyObject?],
         timeout: TimeInterval = 3
@@ -92,6 +142,14 @@ final class MonoscopeTests: XCTestCase {
         while references.contains(where: { $0() != nil }), Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
+    }
+
+    private func waitUntil(timeout: TimeInterval = 3, condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertTrue(condition())
     }
 }
 

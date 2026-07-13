@@ -23,8 +23,7 @@ class URLRouter {
             debugLog("⚠️ Invalid URL scheme for Monoscope: \(scheme)")
             
             // Forward external schemes (mailto:, tel:, etc.) to system
-            let externalSchemes = ["mailto", "tel", "sms", "facetime", "maps"]
-            if externalSchemes.contains(scheme) {
+            if Constants.externalURLSchemes.contains(scheme) {
                 debugLog("📤 Forwarding external URL to system: \(url)")
                 NSWorkspace.shared.open(url)
             }

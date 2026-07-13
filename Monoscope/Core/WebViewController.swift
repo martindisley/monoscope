@@ -10,7 +10,11 @@ import WebKit
 import SwiftUI
 
 class WebViewController: NSViewController {
-    
+    private static let downloadExtensions: Set<String> = [
+        "ics", "zip", "dmg", "pkg", "csv", "vcf", "doc", "docx",
+        "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key"
+    ]
+
     private var webView: WKWebView!
     private var floatingButtonHost: NSHostingView<FloatingButton>?
     private var titleBarView: TitleBarView?
@@ -26,6 +30,7 @@ class WebViewController: NSViewController {
     private var titleObservation: NSKeyValueObservation?
     private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var isObservingContextMenus = false
     private var isShutDown = false
     
     var onRequestClose: (() -> Void)?
@@ -89,12 +94,6 @@ class WebViewController: NSViewController {
             object: nil
         )
 
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(contextMenuWillOpen(_:)),
-            name: NSMenu.didBeginTrackingNotification,
-            object: nil
-        )
     }
     
     private func setupWebView() {
@@ -174,6 +173,7 @@ class WebViewController: NSViewController {
         disposeWebView()
         removeAddressBarMonitor()
         NotificationCenter.default.removeObserver(self)
+        isObservingContextMenus = false
 
         addressField?.delegate = nil
         addressField?.onEscape = nil
@@ -199,6 +199,27 @@ class WebViewController: NSViewController {
             NSEvent.removeMonitor(monitor)
             addressBarMonitor = nil
         }
+    }
+
+    func beginObservingContextMenus() {
+        guard !isShutDown, !isObservingContextMenus else { return }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(contextMenuWillOpen(_:)),
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        isObservingContextMenus = true
+    }
+
+    func endObservingContextMenus() {
+        guard isObservingContextMenus else { return }
+        NotificationCenter.default.removeObserver(
+            self,
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        isObservingContextMenus = false
     }
     
     private func setupFloatingButton() {
@@ -817,8 +838,7 @@ extension WebViewController: WKNavigationDelegate {
         
         // For external schemes (mailto:, tel:, etc.), forward to system
         // Only forward schemes that make sense to open externally
-        let externalSchemes = ["mailto", "tel", "sms", "facetime", "maps"]
-        if externalSchemes.contains(scheme) {
+        if Constants.externalURLSchemes.contains(scheme) {
             debugLog("📤 Forwarding external URL to system: \(url)")
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
@@ -998,12 +1018,7 @@ extension WebViewController: WKNavigationDelegate {
     }
 
     private func isLikelyDownloadURL(_ url: URL) -> Bool {
-        let downloadExtensions: Set<String> = [
-            "ics", "zip", "dmg", "pkg", "csv", "vcf", "doc", "docx",
-            "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key"
-        ]
-
-        return downloadExtensions.contains(url.pathExtension.lowercased())
+        return Self.downloadExtensions.contains(url.pathExtension.lowercased())
     }
 
     private func suggestedDownloadDestination(for filename: String) -> URL? {

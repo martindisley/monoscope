@@ -21,17 +21,16 @@ enum Constants {
     static let defaultWindowHeight: CGFloat = 900
     static let titleBarHeight: CGFloat = 32  // Compact title bar
     static let windowOffsetStep: CGFloat = 20
-    static let floatingButtonMargin: CGFloat = 16
     
     // App info
-    static let appName = "Monoscope"
     static let appVersion = "1.0.0"
     
     // UserDefaults keys
     enum UserDefaultsKeys {
-        static let hasSeenWelcome = "hasSeenWelcome"
         static let settings = "appSettings"
     }
+
+    static let externalURLSchemes: Set<String> = ["mailto", "tel", "sms", "facetime", "maps"]
     
     // Ad Blocker
     enum AdBlocker {
