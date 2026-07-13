@@ -14,18 +14,17 @@ class URLRouter {
     
     /// Opens a URL in a new mini window
     func openInNewWindow(_ url: URL, httpFallbackURL: URL? = nil) {
-        print("🌐 Opening URL in new window: \(url)")
+        debugLog("🌐 Opening URL in new window: \(url)")
         
         let scheme = url.scheme?.lowercased() ?? ""
         
         // Only open http(s) URLs in Monoscope windows
         guard scheme == "http" || scheme == "https" else {
-            print("⚠️ Invalid URL scheme for Monoscope: \(scheme)")
+            debugLog("⚠️ Invalid URL scheme for Monoscope: \(scheme)")
             
             // Forward external schemes (mailto:, tel:, etc.) to system
-            let externalSchemes = ["mailto", "tel", "sms", "facetime", "maps"]
-            if externalSchemes.contains(scheme) {
-                print("📤 Forwarding external URL to system: \(url)")
+            if Constants.externalURLSchemes.contains(scheme) {
+                debugLog("📤 Forwarding external URL to system: \(url)")
                 NSWorkspace.shared.open(url)
             }
             // Ignore internal schemes like about:, data:, javascript:
@@ -51,9 +50,9 @@ class URLRouter {
         
         // Debug: Print window frame
         if let window = windowController.window {
-            print("🪟 Window frame: \(window.frame)")
-            print("🪟 Window visible: \(window.isVisible)")
-            print("🪟 Window on screen: \(window.isOnActiveSpace)")
+            debugLog("🪟 Window frame: \(window.frame)")
+            debugLog("🪟 Window visible: \(window.isVisible)")
+            debugLog("🪟 Window on screen: \(window.isOnActiveSpace)")
         }
     }
 

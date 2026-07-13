@@ -201,7 +201,6 @@
 			buildPhases = (
 				9D1EE95A6E98586B92C3CC2F /* Sources */,
 				937DCF0EE8B8BC139B812F5B /* Resources */,
-				B80000000000000000000001 /* Copy App to Applications */,
 			);
 			buildRules = (
 			);
@@ -291,23 +290,6 @@
 			);
 		};
 /* End PBXProject section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		B80000000000000000000001 /* Copy App to Applications */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Copy App to Applications";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -e\nSRC=\"$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME\"\nDEST=\"/Applications/$FULL_PRODUCT_NAME\"\nif [ -d \"$SRC\" ]; then\n  /bin/rm -rf \"$DEST\"\n  /usr/bin/ditto \"$SRC\" \"$DEST\"\n  /usr/bin/xattr -cr \"$DEST\"\n  /usr/bin/codesign --force --deep --sign - \"$DEST\"\nfi\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
 		937DCF0EE8B8BC139B812F5B /* Resources */ = {

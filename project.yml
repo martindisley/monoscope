@@ -16,9 +16,6 @@ targets:
     type: application
     platform: macOS
     
-    info:
-      path: Monoscope/App/Info.plist
-    
     entitlements:
       path: Monoscope/App/Monoscope.entitlements
     
@@ -51,6 +48,31 @@ targets:
           SWIFT_OPTIMIZATION_LEVEL: "-O"
           SWIFT_COMPILATION_MODE: wholemodule
 
+  MonoscopeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MonoscopeTests
+    dependencies:
+      - target: Monoscope
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monoscope.MonoscopeTests
+        GENERATE_INFOPLIST_FILE: YES
+
+  MonoscopeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: MonoscopeUITests
+    dependencies:
+      - target: Monoscope
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monoscope.MonoscopeUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Monoscope
+
 schemes:
   Monoscope:
     build:
@@ -58,5 +80,11 @@ schemes:
         Monoscope: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - MonoscopeTests
+        - MonoscopeUITests
+      gatherCoverageData: true
     archive:
       config: Release

@@ -23,7 +23,7 @@ class MenuBarManager: NSObject {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         
         guard let button = statusItem?.button else {
-            print("❌ Failed to create status bar button")
+            debugLog("❌ Failed to create status bar button")
             return
         }
         
@@ -82,7 +82,7 @@ class MenuBarManager: NSObject {
         
         statusItem?.menu = menu
 
-        print("✅ Menu bar setup complete")
+        debugLog("✅ Menu bar setup complete")
     }
     
     @objc func openSettings() {
@@ -130,7 +130,7 @@ class MenuBarManager: NSObject {
         WKWebsiteDataStore.default().removeData(ofTypes: dataTypes, modifiedSince: .distantPast) {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .websiteDataDidClear, object: nil)
-                print("🗑️ Cleared website data")
+                debugLog("🗑️ Cleared website data")
             }
         }
     }

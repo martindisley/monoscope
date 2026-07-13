@@ -8,8 +8,17 @@
 import Cocoa
 
 final class NonActivatingPanel: NSPanel {
+    var onEscapeKey: (() -> Bool)?
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53, onEscapeKey?() == true {
+            return
+        }
+        super.sendEvent(event)
+    }
 }
 
 class MiniWindowController: NSWindowController, NSWindowDelegate {
@@ -39,36 +48,39 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         
-        print("🏗 Created panel with frame: \(panel.frame)")
+        debugLog("🏗 Created panel with frame: \(panel.frame)")
         
         self.init(window: panel)
         
-        print("🏗 After init, frame: \(panel.frame)")
+        debugLog("🏗 After init, frame: \(panel.frame)")
         
         // Configure window appearance
         setupWindowAppearance(panel)
         
-        print("🏗 After appearance setup, frame: \(panel.frame)")
+        debugLog("🏗 After appearance setup, frame: \(panel.frame)")
         
         // Create and set up web view controller
         webViewController = WebViewController(url: url, httpFallbackURL: httpFallbackURL)
         webViewController.onRequestClose = { [weak self] in
             self?.close()
         }
+        panel.onEscapeKey = { [weak webViewController] in
+            webViewController?.handleEscapeKey() ?? false
+        }
         
         panel.contentViewController = webViewController
         
-        print("🏗 After setting content view, frame: \(panel.frame)")
+        debugLog("🏗 After setting content view, frame: \(panel.frame)")
         
         // Restore saved window size if available
         restoreWindowFrame(panel)
         
-        print("🏗 After restore, frame: \(panel.frame)")
+        debugLog("🏗 After restore, frame: \(panel.frame)")
         
         // Center on screen with mouse pointer
         centerWindowOnActiveScreen(panel)
         
-        print("🏗 After centering, frame: \(panel.frame)")
+        debugLog("🏗 After centering, frame: \(panel.frame)")
         
         // Set delegate
         panel.delegate = self
@@ -86,6 +98,7 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
         panel.isOpaque = false
         
         // Hide minimize and maximize buttons (keep only close button)
+        panel.standardWindowButton(.closeButton)?.setAccessibilityIdentifier("monoscope-close-button")
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
         
@@ -199,9 +212,9 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
             frame.size.width = widthValue
             frame.size.height = heightValue
             window.setFrame(frame, display: false)
-            print("📐 Restored window size: \(widthValue)x\(heightValue)")
+            debugLog("📐 Restored window size: \(widthValue)x\(heightValue)")
         } else {
-            print("📐 Using default window size: \(Constants.defaultWindowWidth)x\(Constants.defaultWindowHeight)")
+            debugLog("📐 Using default window size: \(Constants.defaultWindowWidth)x\(Constants.defaultWindowHeight)")
         }
     }
     
@@ -212,25 +225,31 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
             let defaults = UserDefaults.standard
             defaults.set(frame.size.width, forKey: "MonoscopeWindowWidth")
             defaults.set(frame.size.height, forKey: "MonoscopeWindowHeight")
-            print("💾 Saved window size: \(frame.size.width)x\(frame.size.height)")
+            debugLog("💾 Saved window size: \(frame.size.width)x\(frame.size.height)")
         }
     }
     
     // MARK: - NSWindowDelegate
     
     func windowWillClose(_ notification: Notification) {
+        webViewController.shutdown()
+        (window as? NonActivatingPanel)?.onEscapeKey = nil
         saveWindowFrame()
         updateCascadeCountOnClose()
         onClose?(self)
     }
     
     func windowDidBecomeKey(_ notification: Notification) {
+        webViewController.beginObservingContextMenus()
         // Ensure web view is first responder for keyboard shortcuts
         webViewController.view.window?.makeFirstResponder(webViewController)
     }
+
+    func windowDidResignKey(_ notification: Notification) {
+        webViewController.endObservingContextMenus()
+    }
     
-    func windowDidResize(_ notification: Notification) {
-        // Save size when user manually resizes
+    func windowDidEndLiveResize(_ notification: Notification) {
         saveWindowFrame()
     }
 }

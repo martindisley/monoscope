@@ -23,7 +23,7 @@ class BrowserOpener {
             if FileManager.default.fileExists(atPath: safariPath) {
                 targetBrowser = URL(fileURLWithPath: safariPath)
             } else {
-                print("⚠️ No browser specified and Safari not found")
+                debugLog("⚠️ No browser specified and Safari not found")
                 completion?(false)
                 return
             }
@@ -39,7 +39,7 @@ class BrowserOpener {
             configuration: config
         ) { _, error in
             if let error = error {
-                print("❌ Error opening URL in browser: \(error.localizedDescription)")
+                debugLog("❌ Error opening URL in browser: \(error.localizedDescription)")
                 // Try Safari as last resort if opening failed
                 if targetBrowser.path != "/Applications/Safari.app" {
                     fallbackToSafari(url, completion: completion)
@@ -47,7 +47,7 @@ class BrowserOpener {
                     completion?(false)
                 }
             } else {
-                print("✅ Successfully opened URL in browser: \(url)")
+                debugLog("✅ Successfully opened URL in browser: \(url)")
                 completion?(true)
             }
         }
