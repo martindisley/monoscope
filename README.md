@@ -18,23 +18,26 @@ A minimal macOS browser designed as a quick preview layer before opening links i
 ### Requirements
 
 - macOS 13.0 (Ventura) or later
-- Xcode 15+ (for building from source)
+- Apple's Command Line Tools (`xcode-select --install`)
 
 ### Building
 
-**Option 1: Open in Xcode**
-
-1. Install Xcode from the Mac App Store
-2. Open `Monoscope.xcodeproj`
-3. Select your development team in Signing & Capabilities
-4. Click Product → Run (or press `Cmd+R`)
-
-**Option 2: Build via Terminal** (requires Xcode to be installed)
+**Build via Terminal** (does not require the Xcode app)
 
 ```bash
 cd ~/workspace/monoscope
-xcodebuild -project Monoscope.xcodeproj -scheme Monoscope -configuration Release build
+./rebuild.sh
 ```
+
+This creates an ad-hoc-signed app at `.build/Release/Monoscope.app`. To copy it to `/Applications` and register it with LaunchServices, run:
+
+```bash
+./rebuild.sh --install
+```
+
+The app can be built with Command Line Tools alone. Xcode remains optional for its graphical debugger and test runner.
+
+If the build reports that Command Line Tools cannot compile macOS frameworks, reinstall the Command Line Tools for your installed macOS version from [Apple Developer Downloads](https://developer.apple.com/download/all/). This repairs a mismatched compiler/SDK installation without upgrading macOS or installing Xcode.
 
 ### Installation
 

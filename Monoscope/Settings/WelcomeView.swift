@@ -131,6 +131,8 @@ struct InstructionStep: View {
     }
 }
 
-#Preview {
-    WelcomeView()
-}
+#if DEBUG
+    #Preview {
+        WelcomeView()
+    }
+#endif
