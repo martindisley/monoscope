@@ -5,15 +5,21 @@
 //  About window content
 //
 
+import AppKit
 import SwiftUI
 
 struct AboutView: View {
     var body: some View {
         VStack(spacing: 20) {
-            // App Icon
-            Image("MonoscopeLogo")
-                .resizable()
-                .frame(width: 96, height: 96)
+            if let logoURL = Bundle.main.url(forResource: "MonoscopeLogo", withExtension: "png"),
+               let logo = NSImage(contentsOf: logoURL) {
+                Image(nsImage: logo)
+                    .resizable()
+                    .frame(width: 96, height: 96)
+            } else {
+                Image(systemName: "scope")
+                    .font(.system(size: 72))
+            }
             
             // App Name & Version
             VStack(spacing: 4) {
@@ -48,6 +54,8 @@ struct AboutView: View {
     }
 }
 
-#Preview {
-    AboutView()
-}
+#if DEBUG
+    #Preview {
+        AboutView()
+    }
+#endif

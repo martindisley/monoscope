@@ -1,28 +1,86 @@
 #!/bin/bash
 set -euo pipefail
 
-echo "🔨 Rebuilding Monoscope..."
+# Builds Monoscope with Apple's Command Line Tools; full Xcode is not required.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DERIVED_DATA_PATH="$REPO_DIR/.derivedData"
-APP_PATH="$DERIVED_DATA_PATH/Build/Products/Release/Monoscope.app"
+BUILD_DIR="$REPO_DIR/.build"
+APP_PATH="$BUILD_DIR/Release/Monoscope.app"
+CONTENTS_PATH="$APP_PATH/Contents"
+RESOURCES_PATH="$CONTENTS_PATH/Resources"
+EXECUTABLE_PATH="$CONTENTS_PATH/MacOS/Monoscope"
+SDK_PATH="$(xcrun --show-sdk-path)"
+ARCH="$(uname -m)"
+INSTALL=false
 
-cd "$REPO_DIR"
+if [[ "${1:-}" == "--install" ]]; then
+    INSTALL=true
+elif [[ $# -gt 0 ]]; then
+    echo "Usage: $0 [--install]" >&2
+    exit 2
+fi
 
-xcodebuild -project Monoscope.xcodeproj -scheme Monoscope -configuration Release -derivedDataPath "$DERIVED_DATA_PATH" build
+SOURCES=(
+    "$REPO_DIR"/Monoscope/App/*.swift
+    "$REPO_DIR"/Monoscope/Core/*.swift
+    "$REPO_DIR"/Monoscope/Settings/*.swift
+    "$REPO_DIR"/Monoscope/UI/*.swift
+    "$REPO_DIR"/Monoscope/Utilities/*.swift
+)
 
-if [ -d "$APP_PATH" ]; then
-    echo "✅ Build successful!"
-    echo "📦 Installing to /Applications..."
+if ! xcrun swiftc -target "$ARCH-apple-macosx13.0" -sdk "$SDK_PATH" -framework Cocoa -typecheck -e "import Cocoa"; then
+    echo "The active Command Line Tools cannot compile macOS frameworks." >&2
+    echo "Reinstall the Command Line Tools that match this macOS version, then run this script again." >&2
+    exit 1
+fi
+
+echo "Building Monoscope with Command Line Tools..."
+/bin/rm -rf "$APP_PATH"
+/bin/mkdir -p "$RESOURCES_PATH" "$CONTENTS_PATH/MacOS"
+
+/bin/cp "$REPO_DIR/Monoscope/App/Info.plist" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Monoscope" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.monoscope.Monoscope" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName Monoscope" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion en" "$CONTENTS_PATH/Info.plist"
+
+/bin/cp "$REPO_DIR/Monoscope/Resources/filter-rules.json" "$RESOURCES_PATH/"
+/bin/cp "$REPO_DIR/Monoscope/Resources/filter-rules-strict.json" "$RESOURCES_PATH/"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/MonoscopeLogo.imageset/logo_256.png" "$RESOURCES_PATH/MonoscopeLogo.png"
+
+ICONSET_PATH="$BUILD_DIR/AppIcon.iconset"
+/bin/rm -rf "$ICONSET_PATH"
+/bin/mkdir -p "$ICONSET_PATH"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_16.png" "$ICONSET_PATH/icon_16x16.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_16@2x.png" "$ICONSET_PATH/icon_16x16@2x.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_32.png" "$ICONSET_PATH/icon_32x32.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_32@2x.png" "$ICONSET_PATH/icon_32x32@2x.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_128.png" "$ICONSET_PATH/icon_128x128.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_128@2x.png" "$ICONSET_PATH/icon_128x128@2x.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_256.png" "$ICONSET_PATH/icon_256x256.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_256@2x.png" "$ICONSET_PATH/icon_256x256@2x.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_512.png" "$ICONSET_PATH/icon_512x512.png"
+/bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_512@2x.png" "$ICONSET_PATH/icon_512x512@2x.png"
+/usr/bin/iconutil -c icns "$ICONSET_PATH" -o "$RESOURCES_PATH/AppIcon.icns"
+
+xcrun swiftc \
+    -target "$ARCH-apple-macosx13.0" \
+    -sdk "$SDK_PATH" \
+    -framework Cocoa \
+    -framework SwiftUI \
+    -framework WebKit \
+    -framework Combine \
+    -o "$EXECUTABLE_PATH" \
+    "${SOURCES[@]}"
+
+/usr/bin/codesign --force --sign - "$APP_PATH"
+echo "Built $APP_PATH"
+
+if [[ "$INSTALL" == true ]]; then
+    echo "Installing to /Applications..."
     /bin/rm -rf "/Applications/Monoscope.app"
     /usr/bin/ditto "$APP_PATH" "/Applications/Monoscope.app"
-    /usr/bin/xattr -cr "/Applications/Monoscope.app"
-    /usr/bin/codesign --force --deep --sign - "/Applications/Monoscope.app"
-    echo "✅ Installed /Applications/Monoscope.app"
-
-    echo "🔄 Registering with LaunchServices..."
-    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Monoscope.app
-else
-    echo "❌ Build failed: app not found at $APP_PATH"
-    exit 1
+    /usr/bin/codesign --force --sign - "/Applications/Monoscope.app"
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Monoscope.app"
+    echo "Installed /Applications/Monoscope.app"
 fi

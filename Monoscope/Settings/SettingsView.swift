@@ -145,6 +145,8 @@ extension Notification.Name {
     static let websiteDataDidClear = Notification.Name("websiteDataDidClear")
 }
 
-#Preview {
-    SettingsView()
-}
+#if DEBUG
+    #Preview {
+        SettingsView()
+    }
+#endif
