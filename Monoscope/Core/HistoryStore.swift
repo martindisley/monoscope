@@ -43,6 +43,16 @@ final class HistoryStore {
     func add(url: URL, title: String?) {
         let scheme = url.scheme?.lowercased() ?? ""
         guard scheme == "http" || scheme == "https" else { return }
+        // Defense in depth for callbacks opened directly, or flows we did not recognise.
+        let sensitiveParameters: Set<String> = [
+            "code", "state", "access_token", "id_token", "refresh_token", "code_verifier", "redirect_uri"
+        ]
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let queryItems = components?.queryItems ?? []
+        let fragmentItems = components?.fragment.flatMap { URLComponents(string: "?" + $0)?.queryItems } ?? []
+        guard !(queryItems + fragmentItems).contains(where: { sensitiveParameters.contains($0.name.lowercased()) }) else {
+            return
+        }
 
         let urlString = url.absoluteString
         if entriesCache.first?.urlString == urlString {

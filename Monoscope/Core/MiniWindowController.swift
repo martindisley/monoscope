@@ -6,6 +6,7 @@
 //
 
 import Cocoa
+import WebKit
 
 final class NonActivatingPanel: NSPanel {
     var onEscapeKey: (() -> Bool)?
@@ -29,7 +30,9 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
     var onClose: ((MiniWindowController) -> Void)?
     private var cascadeScreenID: NSNumber?
     
-    convenience init(url: URL, httpFallbackURL: URL? = nil) {
+    convenience init(url: URL?, httpFallbackURL: URL? = nil,
+                     configuration: WKWebViewConfiguration? = nil,
+                     authorizationSession: AuthorizationSession = AuthorizationSession()) {
         // Create the frameless panel with default size
         let usesNonActivatingWindows = SettingsStore.shared.settings.nonActivatingWindows
         var styleMask: NSWindow.StyleMask = [.titled, .closable, .resizable, .fullSizeContentView]
@@ -60,9 +63,14 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
         debugLog("🏗 After appearance setup, frame: \(panel.frame)")
         
         // Create and set up web view controller
-        webViewController = WebViewController(url: url, httpFallbackURL: httpFallbackURL)
+        webViewController = WebViewController(url: url, httpFallbackURL: httpFallbackURL,
+                                              configuration: configuration,
+                                              authorizationSession: authorizationSession)
         webViewController.onRequestClose = { [weak self] in
             self?.close()
+        }
+        webViewController.onCreatePopup = { configuration, session in
+            (NSApp.delegate as? AppDelegate)?.openAuthorizationPopup(configuration: configuration, session: session)
         }
         panel.onEscapeKey = { [weak webViewController] in
             webViewController?.handleEscapeKey() ?? false
@@ -200,6 +208,8 @@ class MiniWindowController: NSWindowController, NSWindowDelegate {
     func updateFloatingButtonVisibility() {
         webViewController.updateFloatingButtonVisibility()
     }
+
+    var popupWebView: WKWebView? { webViewController.popupWebView }
     
     // MARK: - Window Frame Persistence
     

@@ -7,13 +7,15 @@
 
 import Cocoa
 import SwiftUI
+import WebKit
+import Carbon
 
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     private var openWindows: [MiniWindowController] = []
     private var urlRouter: URLRouter!
     private var menuBarManager: MenuBarManager!
-    private var pendingURLs: [URL] = []
+    private var pendingURLs: [(url: URL, requestingApplication: NSRunningApplication?)] = []
     private var isReady = false
     private var welcomeWindow: NSWindow?
 
@@ -54,7 +56,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Process any pending URLs that arrived during launch
         if !pendingURLs.isEmpty {
             debugLog("📦 Processing \(pendingURLs.count) pending URLs")
-            urlRouter.openURLs(pendingURLs)
+            for pending in pendingURLs {
+                urlRouter.openInNewWindow(pending.url, requestingApplication: pending.requestingApplication)
+            }
             pendingURLs.removeAll()
         }
 
@@ -78,18 +82,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     
     func application(_ application: NSApplication, open urls: [URL]) {
         debugLog("📬 Received \(urls.count) URL(s) to open")
+        // Use the Apple event's sender, not whichever unrelated app happens to be frontmost.
+        let senderPID = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value
+        let sender = senderPID.flatMap { NSRunningApplication(processIdentifier: $0) }
+        let requestingApplication = sender?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : sender
         
         if isReady {
-            urlRouter.openURLs(urls)
+            urlRouter.openURLs(urls, requestingApplication: requestingApplication)
         } else {
             // Queue URLs if app not yet ready
             debugLog("⏳ App not ready, queuing URLs")
-            pendingURLs.append(contentsOf: urls)
+            pendingURLs.append(contentsOf: urls.map { ($0, requestingApplication) })
         }
     }
 
     func openURLInMonoscope(_ url: URL, httpFallbackURL: URL? = nil) {
         urlRouter.openInNewWindow(url, httpFallbackURL: httpFallbackURL)
+    }
+
+    func openAuthorizationPopup(configuration: WKWebViewConfiguration, session: AuthorizationSession) -> WKWebView? {
+        let controller = MiniWindowController(url: nil, configuration: configuration, authorizationSession: session)
+        registerWindow(controller)
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        return controller.popupWebView
     }
     
     // MARK: - Window Management
