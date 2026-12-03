@@ -32,16 +32,33 @@ class WebViewController: NSViewController {
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     private var isObservingContextMenus = false
     private var isShutDown = false
+    let authorizationSession: AuthorizationSession
+    private var authorizationCompletionID: UUID?
+    private var suppliedConfiguration: WKWebViewConfiguration?
+    private var successfulCallbackResponseURL: URL?
+    private var isOpeningCallback = false
+
+    // Injectable at the OS boundary so tests never launch another app or prompt for sign-in.
+    var openAppCallback: (URL, @escaping (Bool) -> Void) -> Void = WebViewController.confirmAndOpenAppCallback
+    var onCreatePopup: ((WKWebViewConfiguration, AuthorizationSession) -> WKWebView?)?
     
     var onRequestClose: (() -> Void)?
     
-    init(url: URL, httpFallbackURL: URL? = nil) {
+    init(url: URL?, httpFallbackURL: URL? = nil,
+         configuration: WKWebViewConfiguration? = nil,
+         authorizationSession: AuthorizationSession = AuthorizationSession()) {
         self.initialURL = url
+        self.suppliedConfiguration = configuration
+        self.authorizationSession = authorizationSession
+        if let url { authorizationSession.observeAuthorizationURL(url) }
         self.pendingHTTPFallbackURL = httpFallbackURL
-        if httpFallbackURL != nil, url.scheme?.lowercased() == "https" {
+        if httpFallbackURL != nil, url?.scheme?.lowercased() == "https" {
             self.pendingHTTPSUpgradeURL = url
         }
         super.init(nibName: nil, bundle: nil)
+        authorizationCompletionID = authorizationSession.onCompletion { [weak self] in
+            self?.onRequestClose?()
+        }
     }
     
     required init?(coder: NSCoder) {
@@ -98,6 +115,14 @@ class WebViewController: NSViewController {
     
     private func setupWebView() {
         guard !isShutDown else { return }
+
+        // WebKit must get a real child web view using its supplied configuration to preserve
+        // window.opener, postMessage, form submissions, and script-driven popup navigation.
+        if let configuration = suppliedConfiguration {
+            suppliedConfiguration = nil
+            createWebView(with: configuration)
+            return
+        }
 
         // Configure WebKit
         let config = WKWebViewConfiguration()
@@ -162,6 +187,11 @@ class WebViewController: NSViewController {
     func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
+        if let authorizationCompletionID {
+            authorizationSession.removeCompletionHandler(authorizationCompletionID)
+            self.authorizationCompletionID = nil
+        }
+        onCreatePopup = nil
 
         for download in activeDownloads.values {
             download.cancel { _ in }
@@ -462,7 +492,7 @@ class WebViewController: NSViewController {
         pasteboard.clearContents()
         pasteboard.setString(currentURL.absoluteString, forType: .string)
         
-        debugLog("📋 Copied URL to clipboard: \(currentURL.absoluteString)")
+        debugLog("📋 Copied URL to clipboard")
     }
 
     @objc private func openLinkInNewWindowFromMenu(_ sender: NSMenuItem) {
@@ -638,6 +668,62 @@ class WebViewController: NSViewController {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
         return URL(string: "https://www.google.com/search?q=\(encoded)")
     }
+
+    var popupWebView: WKWebView? {
+        _ = view
+        return webView
+    }
+
+    private static func confirmAndOpenAppCallback(_ url: URL, completion: @escaping (Bool) -> Void) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: url),
+              Bundle(url: appURL)?.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            completion(false)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Return to \(appURL.deletingPathExtension().lastPathComponent)?"
+        alert.informativeText = "Allow this sign-in window to hand the authorization response to that app?"
+        alert.addButton(withTitle: "Open App")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            completion(false)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: .init()) { app, error in
+            DispatchQueue.main.async { completion(app != nil && error == nil) }
+        }
+    }
+
+    private func handOffAppCallback(_ url: URL) {
+        guard !isOpeningCallback else { return }
+        isOpeningCallback = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isShutDown else { return }
+            self.openAppCallback(url) { [weak self] success in
+                guard let self, !self.isShutDown else { return }
+                self.isOpeningCallback = false
+                if success {
+                    self.authorizationSession.complete()
+                } else {
+                    self.showAuthorizationHandoffError()
+                }
+            }
+        }
+    }
+
+    private func handleAppCallback(_ url: URL) {
+        if authorizationSession.isSuccessfulCallback(url) {
+            handOffAppCallback(url)
+        } else {
+            showAuthorizationHandoffError()
+        }
+    }
+
+    private func showAuthorizationHandoffError() {
+        showErrorPage(error: NSError(domain: "Monoscope.Authorization", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "The sign-in response could not be delivered. Return to the requesting app and try signing in again."
+        ]))
+    }
     
     @objc func zoomIn() {
         let currentZoom = webView.pageZoom
@@ -787,6 +873,30 @@ extension WebViewController: WKNavigationDelegate {
 
         let scheme = url.scheme?.lowercased() ?? ""
 
+        let isTopLevel = navigationAction.targetFrame?.isMainFrame ?? true
+        if isTopLevel {
+            authorizationSession.observeAuthorizationURL(url)
+        }
+
+        // Handle callbacks before popup routing, downloads, or HTTPS upgrades. Never launch
+        // arbitrary custom schemes just because they appeared in a redirect or an iframe.
+        if isTopLevel, authorizationSession.isCallbackEndpoint(url) {
+            if scheme != "http" {
+                decisionHandler(.cancel)
+                handleAppCallback(url)
+                return
+            }
+            // Let the local requesting app receive the real request (including query/body).
+            // A target=_blank callback still belongs to this auth window.
+            if navigationAction.targetFrame == nil {
+                decisionHandler(.cancel)
+                webView.load(navigationAction.request)
+            } else {
+                decisionHandler(.allow)
+            }
+            return
+        }
+
         if (scheme == "http" || scheme == "https") &&
             (navigationAction.shouldPerformDownload || isLikelyDownloadURL(url)) {
             suppressNextBlankNavigation = true
@@ -795,8 +905,10 @@ extension WebViewController: WKNavigationDelegate {
         }
 
         if navigationAction.targetFrame == nil,
+           !authorizationSession.isAuthorizing,
            let appDelegate = NSApp.delegate as? AppDelegate {
             if url.scheme?.lowercased() == "http",
+               !AuthorizationSession.isLoopback(url),
                let httpsURL = httpsURL(for: url) {
                 appDelegate.openURLInMonoscope(httpsURL, httpFallbackURL: url)
             } else {
@@ -806,7 +918,7 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
-        if scheme == "http" {
+        if scheme == "http", !AuthorizationSession.isLoopback(url) {
             if let pendingURL = pendingHTTPFallbackURL,
                pendingURL.absoluteString == url.absoluteString {
                 pendingHTTPFallbackURL = nil
@@ -839,7 +951,7 @@ extension WebViewController: WKNavigationDelegate {
         // For external schemes (mailto:, tel:, etc.), forward to system
         // Only forward schemes that make sense to open externally
         if Constants.externalURLSchemes.contains(scheme) {
-            debugLog("📤 Forwarding external URL to system: \(url)")
+            debugLog("📤 Forwarding external URL to system")
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
             return
@@ -858,6 +970,20 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
+        if navigationResponse.isForMainFrame {
+            successfulCallbackResponseURL = nil
+            if authorizationSession.isCallbackEndpoint(url) {
+                if authorizationSession.isSuccessfulCallback(url),
+                   let response = navigationResponse.response as? HTTPURLResponse,
+                   (200..<300).contains(response.statusCode) {
+                    successfulCallbackResponseURL = url
+                }
+                // Render failed callbacks as well, but do not close their window.
+                decisionHandler(.allow)
+                return
+            }
+        }
+
         if shouldDownload(navigationResponse) || isLikelyDownloadURL(url) {
             suppressNextBlankNavigation = true
             decisionHandler(.download)
@@ -868,6 +994,13 @@ extension WebViewController: WKNavigationDelegate {
     }
     
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let url = webView.url,
+           url == successfulCallbackResponseURL,
+           authorizationSession.isSuccessfulCallback(url) {
+            successfulCallbackResponseURL = nil
+            authorizationSession.complete()
+            return
+        }
         // Could update UI here (e.g., show page title)
         if let url = webView.url {
             if let pendingHTTPSUpgradeURL,
@@ -875,11 +1008,13 @@ extension WebViewController: WKNavigationDelegate {
                 pendingHTTPFallbackURL = nil
                 self.pendingHTTPSUpgradeURL = nil
             }
-            HistoryStore.shared.add(url: url, title: webView.title)
+            if !authorizationSession.isAuthorizing {
+                HistoryStore.shared.add(url: url, title: webView.title)
+            }
             if !isAddressBarVisible || addressField?.currentEditor() == nil {
                 addressField?.stringValue = url.absoluteString
             }
-            debugLog("✅ Page loaded successfully: \(url.absoluteString)")
+            debugLog("✅ Page loaded successfully")
         } else {
             debugLog("✅ Page loaded successfully: unknown")
         }
@@ -889,7 +1024,9 @@ extension WebViewController: WKNavigationDelegate {
         // Don't show error page for cancelled navigations (error -999)
         // This happens when navigating away before a page finishes loading
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        if (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) ||
+            (nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
+            // 102 is WebKit's FrameLoadInterruptedByPolicyChange (e.g. an app handoff).
             debugLog("⏭️ Navigation cancelled (normal behavior)")
             return
         }
@@ -898,14 +1035,20 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
-        debugLog("❌ Navigation failed: \(error.localizedDescription)")
-        showErrorPage(error: error)
+        successfulCallbackResponseURL = nil
+        debugLog("❌ Navigation failed (\(nsError.domain):\(nsError.code))")
+        if authorizationSession.isAuthorizing {
+            showAuthorizationHandoffError()
+        } else {
+            showErrorPage(error: error)
+        }
     }
     
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         // Don't show error page for cancelled navigations (error -999)
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        if (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) ||
+            (nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             debugLog("⏭️ Provisional navigation cancelled (normal behavior)")
             return
         }
@@ -914,8 +1057,13 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
-        debugLog("❌ Provisional navigation failed: \(error.localizedDescription)")
-        showErrorPage(error: error)
+        successfulCallbackResponseURL = nil
+        debugLog("❌ Provisional navigation failed (\(nsError.domain):\(nsError.code))")
+        if authorizationSession.isAuthorizing {
+            showAuthorizationHandoffError()
+        } else {
+            showErrorPage(error: error)
+        }
     }
     
     private func showErrorPage(error: Error) {
@@ -1064,11 +1212,25 @@ extension WebViewController: WKUIDelegate {
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // window.open can reach the UI delegate before a navigation-policy callback.
+        // Deliver terminal callbacks in the existing window, not an empty child window.
+        if let url = navigationAction.request.url, authorizationSession.isCallbackEndpoint(url) {
+            if url.scheme?.lowercased() == "http" {
+                webView.load(navigationAction.request)
+            } else {
+                handleAppCallback(url)
+            }
+            return nil
+        }
         if let url = navigationAction.request.url,
            (navigationAction.shouldPerformDownload || isLikelyDownloadURL(url)) {
             suppressNextBlankNavigation = true
             webView.load(URLRequest(url: url))
             return nil
+        }
+
+        if authorizationSession.isAuthorizing {
+            return onCreatePopup?(configuration, authorizationSession)
         }
 
         if let url = navigationAction.request.url,
@@ -1175,7 +1337,7 @@ extension WebViewController: WKDownloadDelegate {
         let key = ObjectIdentifier(download)
         activeDownloads.removeValue(forKey: key)
         downloadDestinations.removeValue(forKey: key)
-        debugLog("❌ Download failed: \(error.localizedDescription)")
+        debugLog("❌ Download failed")
     }
 }
 

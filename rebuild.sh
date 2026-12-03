@@ -12,11 +12,21 @@ EXECUTABLE_PATH="$CONTENTS_PATH/MacOS/Monoscope"
 SDK_PATH="$(xcrun --show-sdk-path)"
 ARCH="$(uname -m)"
 INSTALL=false
+UNIVERSAL=false
+VERSION="$(bash "$REPO_DIR/scripts/version.sh")"
+BUILD_NUMBER="${MONOSCOPE_BUILD_NUMBER:-1}"
 
-if [[ "${1:-}" == "--install" ]]; then
-    INSTALL=true
-elif [[ $# -gt 0 ]]; then
-    echo "Usage: $0 [--install]" >&2
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --install) INSTALL=true ;;
+        --universal) UNIVERSAL=true ;;
+        *) echo "Usage: $0 [--install] [--universal]" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [[ ! "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MONOSCOPE_BUILD_NUMBER must be a positive integer" >&2
     exit 2
 fi
 
@@ -43,6 +53,8 @@ echo "Building Monoscope with Command Line Tools..."
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.monoscope.Monoscope" "$CONTENTS_PATH/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName Monoscope" "$CONTENTS_PATH/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion en" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$CONTENTS_PATH/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$CONTENTS_PATH/Info.plist"
 
 /bin/cp "$REPO_DIR/Monoscope/Resources/filter-rules.json" "$RESOURCES_PATH/"
 /bin/cp "$REPO_DIR/Monoscope/Resources/filter-rules-strict.json" "$RESOURCES_PATH/"
@@ -63,17 +75,29 @@ ICONSET_PATH="$BUILD_DIR/AppIcon.iconset"
 /bin/cp "$REPO_DIR/Monoscope/Resources/Assets.xcassets/AppIcon.appiconset/appicon_512@2x.png" "$ICONSET_PATH/icon_512x512@2x.png"
 /usr/bin/iconutil -c icns "$ICONSET_PATH" -o "$RESOURCES_PATH/AppIcon.icns"
 
-xcrun swiftc \
-    -target "$ARCH-apple-macosx13.0" \
-    -sdk "$SDK_PATH" \
-    -framework Cocoa \
-    -framework SwiftUI \
-    -framework WebKit \
-    -framework Combine \
-    -o "$EXECUTABLE_PATH" \
-    "${SOURCES[@]}"
+ARCHITECTURES=("$ARCH")
+if [[ "$UNIVERSAL" == true ]]; then
+    ARCHITECTURES=(arm64 x86_64)
+fi
+BINARIES=()
+for arch in "${ARCHITECTURES[@]}"; do
+    binary="$BUILD_DIR/Release/Monoscope-$arch"
+    xcrun swiftc \
+        -swift-version 5 -O \
+        -target "$arch-apple-macosx13.0" \
+        -sdk "$SDK_PATH" \
+        -framework Cocoa \
+        -framework SwiftUI \
+        -framework WebKit \
+        -framework Combine \
+        -o "$binary" \
+        "${SOURCES[@]}"
+    BINARIES+=("$binary")
+done
+xcrun lipo -create "${BINARIES[@]}" -output "$EXECUTABLE_PATH"
 
-/usr/bin/codesign --force --sign - "$APP_PATH"
+/usr/bin/codesign --force --options runtime --sign - "$APP_PATH"
+/usr/bin/codesign --verify --strict "$APP_PATH"
 echo "Built $APP_PATH"
 
 if [[ "$INSTALL" == true ]]; then

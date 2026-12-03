@@ -2,6 +2,36 @@
 
 This document contains a comprehensive test suite for validating all Monoscope features.
 
+## Automated OAuth tests (no real sign-in)
+
+Run the unit and WebKit integration tests:
+
+```sh
+xcodebuild -project Monoscope.xcodeproj -scheme Monoscope \
+  -destination 'platform=macOS' -only-testing:MonoscopeTests test CODE_SIGNING_ALLOWED=NO
+```
+
+Or bypass Xcode's IDE plugins using the same Swift sources and XCTest in a small
+Cocoa app host (with its own preferences domain and Monoscope's local-network policy):
+
+```sh
+bash scripts/test-local.sh
+```
+
+Pass a test-name substring to run a smaller selection, for example
+`bash scripts/test-local.sh testHTTPRedirect`.
+
+The OAuth fixtures bind HTTP servers to `127.0.0.1` on ephemeral ports. A fake provider
+serves an approval link and redirects to a fake requesting-app callback receiver.
+Tests exercise real WKWebView navigation and assert callback receipt before closing,
+window isolation, no auth history entries, failed/denied/mismatched/unreachable callbacks,
+iframe isolation, and popup `window.opener`/`postMessage` support. App-scheme tests inject
+the OS-open boundary, testing both acceptance and rejection without launching an app.
+Nothing contacts Undermind or OpenCode, and no credentials or tokens are needed.
+
+Tests require a logged-in macOS GUI session for Cocoa and WebKit. The fallback script
+leaves its build artifacts in the printed temporary directory for inspection.
+
 ## Prerequisites
 
 - [ ] Monoscope built successfully

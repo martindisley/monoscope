@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  test-and-build:
+    name: Test and build universal macOS app
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun swiftc --version
+      - name: Validate version and shell scripts
+        run: |
+          bash scripts/version.sh
+          for script in rebuild.sh scripts/*.sh; do bash -n "$script"; done
+          plutil -lint Monoscope/App/Info.plist Monoscope.xcodeproj/project.pbxproj
+          git diff --check
+      - name: Run unit and local WebKit OAuth integration tests
+        run: |
+          set -o pipefail
+          bash scripts/test-local.sh 2>&1 | tee test-results.log
+      - name: Build universal Release app
+        env:
+          MONOSCOPE_BUILD_NUMBER: ${{ github.run_number }}
+        run: bash rebuild.sh --universal
+      - name: Package and verify release archive
+        run: bash scripts/package-release.sh
+      - name: Upload universal app and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Monoscope-universal
+          path: .build/dist/*
+          include-hidden-files: true # .build is hidden; this path contains only release archives.
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results
+          path: test-results.log
+          if-no-files-found: ignore
+          retention-days: 14

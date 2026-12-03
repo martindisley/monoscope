@@ -12,8 +12,12 @@ A minimal macOS browser designed as a quick preview layer before opening links i
 - **Always available** – Stays running in menu bar for instant link opens
 - **Privacy-focused** – No telemetry, no URL logging
 - **Smart navigation** – Links open in the same window, external clicks create new windows
+- **Authorization handoff** – Complete OAuth sign-in for local apps, deliver their callback, and automatically close the sign-in window
 
 ## Quick Start
+
+Download released versions from [GitHub Releases](https://github.com/martindisley/monoscope/releases).
+See [RELEASING.md](RELEASING.md) for installation, signing limitations, and the release process.
 
 ### Requirements
 
@@ -115,6 +119,30 @@ Monoscope/
 ## Testing
 
 See [TESTING.md](TESTING.md) for the manual test checklist.
+
+### Signing in to another app
+
+Open the app's authorization link in Monoscope, sign in, and approve access. Monoscope
+recognises authorization-code flows containing `redirect_uri` and `state`:
+
+- **Local callbacks** (`http://127.0.0.1:<port>/…`, `localhost`, or `[::1]`) load unchanged,
+  without an HTTPS upgrade. The auth window closes after a matching code/state callback
+  finishes loading with an HTTP 2xx response.
+- **App-scheme callbacks** prompt before opening the registered app. The window closes
+  only once macOS confirms the handoff. Unknown schemes outside the expected auth
+  callback remain blocked.
+- Sign-in popups preserve their opener relationship and close with the completed flow.
+  Other Monoscope windows stay open. Where macOS identifies the requesting application,
+  Monoscope brings it forward after handoff.
+- Failed, denied, or mismatched callbacks leave the window open. Auth flows are excluded
+  from Monoscope's browsing history; URLs are not printed in navigation debug logs.
+
+The requesting app—not Monoscope—validates OAuth and exchanges the code for tokens.
+A successful HTTP response or OS handoff confirms delivery, not the final token exchange.
+HTTPS website callbacks and flows without `state` do not trigger automatic closing.
+OpenCode running on a different machine needs its own remote callback workflow.
+
+Test this entirely locally with `bash scripts/test-local.sh`; no real service login is used.
 
 ### Quick Smoke Test
 

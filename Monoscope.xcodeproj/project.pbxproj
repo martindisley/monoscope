@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA0100000000000000000001 /* AuthorizationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0100000000000000000002 /* AuthorizationSession.swift */; };
+		AA0100000000000000000003 /* AuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0100000000000000000004 /* AuthorizationTests.swift */; };
 		21BE94044A8906065804DB21 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D2392E2E66C2BA26BCBE2B9 /* Constants.swift */; };
 		A20000000000000000000001 /* MonoscopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* MonoscopeTests.swift */; };
 		A20000000000000000000002 /* MonoscopeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* MonoscopeUITests.swift */; };
@@ -32,6 +34,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA0100000000000000000002 /* AuthorizationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationSession.swift; sourceTree = "<group>"; };
+		AA0100000000000000000004 /* AuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationTests.swift; sourceTree = "<group>"; };
 		06161BD6110EF0D8C4FC73BA /* FloatingButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingButton.swift; sourceTree = "<group>"; };
 		109E53675B70E1FC20DDAF79 /* filter-rules.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "filter-rules.json"; sourceTree = "<group>"; };
 		B80000000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -76,6 +80,7 @@
 		A40000000000000000000001 /* MonoscopeTests */ = {
 			isa = PBXGroup;
 			children = (
+				AA0100000000000000000004 /* AuthorizationTests.swift */,
 				A10000000000000000000001 /* MonoscopeTests.swift */,
 			);
 			path = MonoscopeTests;
@@ -102,6 +107,7 @@
 		68B90A779574F92BECDFEE17 /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				AA0100000000000000000002 /* AuthorizationSession.swift */,
 				A8A719EB779BF1A734438C46 /* ContentBlocker.swift */,
 				7C8D9EAF0B1C2D3E4F5A6789 /* HistoryStore.swift */,
 				C80D16B7355666860D64320B /* MiniWindowController.swift */,
@@ -311,6 +317,7 @@
 			files = (
 				DC96B57BEA73281D4A6CBEBC /* AboutView.swift in Sources */,
 				8E67CEFEF33990D0952955F2 /* AppDelegate.swift in Sources */,
+				AA0100000000000000000001 /* AuthorizationSession.swift in Sources */,
 				E5B0001B544199C4DB2839C3 /* BrowserDetector.swift in Sources */,
 				7EFE318CCE95079C19E0EB53 /* BrowserOpener.swift in Sources */,
 				21BE94044A8906065804DB21 /* Constants.swift in Sources */,
@@ -334,6 +341,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000001 /* MonoscopeTests.swift in Sources */,
+				AA0100000000000000000003 /* AuthorizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -514,7 +522,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -599,7 +607,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

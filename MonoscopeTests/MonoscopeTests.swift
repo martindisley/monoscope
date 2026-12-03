@@ -8,6 +8,7 @@ final class MonoscopeTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        _ = NSApplication.shared
         originalSettings = SettingsStore.shared.settings
         SettingsStore.shared.settings.enableAdBlocker = false
         SettingsStore.shared.settings.escClosesWindow = true

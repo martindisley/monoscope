@@ -13,8 +13,9 @@ class URLRouter {
     weak var appDelegate: AppDelegate?
     
     /// Opens a URL in a new mini window
-    func openInNewWindow(_ url: URL, httpFallbackURL: URL? = nil) {
-        debugLog("🌐 Opening URL in new window: \(url)")
+    func openInNewWindow(_ url: URL, httpFallbackURL: URL? = nil,
+                         requestingApplication: NSRunningApplication? = nil) {
+        debugLog("🌐 Opening URL in new window")
         
         let scheme = url.scheme?.lowercased() ?? ""
         
@@ -24,7 +25,7 @@ class URLRouter {
             
             // Forward external schemes (mailto:, tel:, etc.) to system
             if Constants.externalURLSchemes.contains(scheme) {
-                debugLog("📤 Forwarding external URL to system: \(url)")
+                debugLog("📤 Forwarding external URL to system")
                 NSWorkspace.shared.open(url)
             }
             // Ignore internal schemes like about:, data:, javascript:
@@ -34,7 +35,12 @@ class URLRouter {
         recordTestOpenIfNeeded(url)
 
         // Create new window
-        let windowController = MiniWindowController(url: url, httpFallbackURL: httpFallbackURL)
+        let session = AuthorizationSession()
+        session.returnToRequestingApplication = {
+            requestingApplication?.activate(options: [])
+        }
+        let windowController = MiniWindowController(url: url, httpFallbackURL: httpFallbackURL,
+                                                    authorizationSession: session)
         
         // Register with app delegate for tracking
         appDelegate?.registerWindow(windowController)
@@ -96,9 +102,9 @@ class URLRouter {
     }
     
     /// Opens multiple URLs (each in its own window)
-    func openURLs(_ urls: [URL]) {
+    func openURLs(_ urls: [URL], requestingApplication: NSRunningApplication? = nil) {
         for url in urls {
-            openInNewWindow(url)
+            openInNewWindow(url, requestingApplication: requestingApplication)
         }
     }
 }

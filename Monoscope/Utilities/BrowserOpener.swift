@@ -38,8 +38,8 @@ class BrowserOpener {
             withApplicationAt: targetBrowser,
             configuration: config
         ) { _, error in
-            if let error = error {
-                debugLog("❌ Error opening URL in browser: \(error.localizedDescription)")
+            if error != nil {
+                debugLog("❌ Error opening URL in browser")
                 // Try Safari as last resort if opening failed
                 if targetBrowser.path != "/Applications/Safari.app" {
                     fallbackToSafari(url, completion: completion)
@@ -47,7 +47,7 @@ class BrowserOpener {
                     completion?(false)
                 }
             } else {
-                debugLog("✅ Successfully opened URL in browser: \(url)")
+                debugLog("✅ Successfully opened URL in browser")
                 completion?(true)
             }
         }
