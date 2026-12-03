@@ -16,6 +16,9 @@ A minimal macOS browser designed as a quick preview layer before opening links i
 
 ## Quick Start
 
+Download released versions from [GitHub Releases](https://github.com/martindisley/monoscope/releases).
+See [RELEASING.md](RELEASING.md) for installation, signing limitations, and the release process.
+
 ### Requirements
 
 - macOS 13.0 (Ventura) or later

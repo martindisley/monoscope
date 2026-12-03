@@ -23,7 +23,7 @@ enum Constants {
     static let windowOffsetStep: CGFloat = 20
     
     // App info
-    static let appVersion = "1.0.0"
+    static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
     
     // UserDefaults keys
     enum UserDefaultsKeys {
