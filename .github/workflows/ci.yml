@@ -48,6 +48,7 @@ jobs:
         with:
           name: Monoscope-universal
           path: .build/dist/*
+          include-hidden-files: true # .build is hidden; this path contains only release archives.
           if-no-files-found: error
           retention-days: 14
       - name: Upload test log
